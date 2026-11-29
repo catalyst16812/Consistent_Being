@@ -1,5 +1,6 @@
 // Comprehensive Exercise Database with biomechanical classifications,
 // training focus (heavy vs high reps), execution form cues, and equipment mappings.
+import { findExerciseInLibrary, sameExerciseName } from '../utils/exerciseMatch.js';
 
 export const EXERCISE_DATABASE = [
   // ===================== CHEST =====================
@@ -784,6 +785,62 @@ export const EXERCISE_DATABASE = [
     ],
     description: 'Heavy compound exercise for overloading the triceps with maximum weight.'
   },
+  {
+    name: 'Wrist Curl',
+    family: 'arms_forearms',
+    type: 'isolation',
+    equipment: 'Barbell',
+    primaryMuscles: ['Forearm Flexors'],
+    secondaryMuscles: ['Grip'],
+    focus: 'Focus on high reps and controlled wrist flexion (15–20 reps)',
+    tips: [
+      'Rest forearms flat on a bench with wrists hanging just off the edge.',
+      'Lower slowly to fingertips before curling wrists upward.'
+    ],
+    description: 'Targeted isolation movement for building inner forearm thickness and wrist flexor strength.'
+  },
+  {
+    name: 'Reverse Grip Wrist Curl',
+    family: 'arms_forearms',
+    type: 'isolation',
+    equipment: 'Barbell',
+    primaryMuscles: ['Forearm Extensors', 'Forearms'],
+    secondaryMuscles: ['Grip'],
+    focus: 'Focus on light-to-moderate weight, high reps, and smooth tempo (15–20 reps)',
+    tips: [
+      'Use an overhand (pronated) grip with forearms supported on a bench or thighs.',
+      'Extend wrists upward smoothly without bouncing and control the eccentric.'
+    ],
+    description: 'Isolates forearm extensors for balanced wrist stability and outer forearm development.'
+  },
+  {
+    name: 'Barbell Shrug',
+    family: 'upper_traps',
+    type: 'isolation',
+    equipment: 'Barbell',
+    primaryMuscles: ['Upper Traps'],
+    secondaryMuscles: ['Forearms'],
+    focus: 'Focus on heavy load with strict upward elevation and 1-sec hold (10–15 reps)',
+    tips: [
+      'Elevate shoulders straight toward your ears without rolling them in circles.',
+      'Pause briefly at the top before lowering under control.'
+    ],
+    description: 'High-load trap builder for upper back thickness and yoke strength.'
+  },
+  {
+    name: 'Dumbbell Shrug',
+    family: 'upper_traps',
+    type: 'isolation',
+    equipment: 'Dumbbell',
+    primaryMuscles: ['Upper Traps'],
+    secondaryMuscles: ['Forearms'],
+    focus: 'Focus on high tension and peak squeeze (12–15 reps)',
+    tips: [
+      'Hold dumbbells at your sides with arms straight and shrug vertically.',
+      'Avoid bending elbows to cheat the weight upward.'
+    ],
+    description: 'Natural grip path variation for upper trapezius isolation.'
+  },
 
   // ===================== CALVES & ABS =====================
   {
@@ -1229,11 +1286,11 @@ export const SWAP_MAP = EXERCISE_DATABASE.reduce((acc, ex) => {
   return acc;
 }, {});
 
-// Quick helper to look up exercise details from name
-export function getExerciseDetails(name) {
-  const found = EXERCISE_DATABASE.find(
-    (e) => e.name.toLowerCase() === (name || '').toLowerCase()
-  );
+// Quick helper to look up exercise details from built-in and custom libraries
+export function getExerciseDetails(name, customExercises = []) {
+  const found =
+    findExerciseInLibrary(name, EXERCISE_DATABASE) ||
+    findExerciseInLibrary(name, customExercises);
   if (found) return found;
   return {
     name: name || 'Custom Exercise',
@@ -1249,14 +1306,17 @@ export function getExerciseDetails(name) {
 }
 
 // Bi-directional swap options: returns all exercises sharing the same family
-export function getBiDirectionalSwaps(exerciseName) {
-  const current = getExerciseDetails(exerciseName);
+export function getBiDirectionalSwaps(exerciseName, customExercises = []) {
+  const current = getExerciseDetails(exerciseName, customExercises);
+  const fullLibrary = [
+    ...EXERCISE_DATABASE,
+    ...(Array.isArray(customExercises) ? customExercises : []),
+  ];
   if (!current || !current.family || current.family === 'custom') {
-    return EXERCISE_DATABASE.filter((e) => e.name !== exerciseName);
+    return fullLibrary.filter((e) => !sameExerciseName(e.name, exerciseName));
   }
   // Return all exercises in same family
-  const familyMembers = EXERCISE_DATABASE.filter(
-    (e) => e.family === current.family && e.name !== current.name
+  return fullLibrary.filter(
+    (e) => e.family === current.family && !sameExerciseName(e.name, current.name)
   );
-  return familyMembers;
 }

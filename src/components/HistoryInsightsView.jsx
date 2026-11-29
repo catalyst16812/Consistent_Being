@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   LineChart,
   Line,
@@ -12,6 +13,7 @@ import {
 import { useAppState } from '../context/AppStateContext.jsx';
 import { formatShort, formatLong } from '../utils/dates.js';
 import { getExerciseDetails } from '../data/exercises.js';
+import { normalizeExerciseKey, toCanonicalDisplayName } from '../utils/exerciseMatch.js';
 
 // Standard bodyweight strength ratios for working sets (for 6–10 reps)
 const STRENGTH_BW_RATIOS = {
@@ -53,113 +55,155 @@ function getSuggestedWorkingWeight(exerciseName, bodyweight, isCompound) {
 }
 
 export default function HistoryInsightsView() {
-  const { state, deleteBodyweightEntry } = useAppState();
+  const { state, allExercises, deleteBodyweightEntry } = useAppState();
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('exercises'); // 'exercises' | 'bodyweight' | 'cardio'
   const unit = state.userProfile?.unit || 'kg';
   const currentWeight = Number(state.userProfile?.currentWeight) || 0;
   const goalWeight = Number(state.userProfile?.goalWeight) || 0;
 
-  // Distinct exercises with recorded history
+  // Distinct exercises grouped case-insensitively ({ key, name })
   const distinctExercises = useMemo(() => {
-    const names = new Set();
+    const map = new Map();
     state.workoutHistory.forEach((s) => {
       s.exercises?.forEach((e) => {
         if (e.sets?.some((set) => Number(set.weight) > 0 || Number(set.reps) > 0)) {
-          names.add(e.name);
+          const key = normalizeExerciseKey(e.name);
+          if (key && !map.has(key)) {
+            map.set(key, {
+              key,
+              name: toCanonicalDisplayName(e.name, allExercises),
+            });
+          }
         }
       });
     });
-    return Array.from(names).sort();
-  }, [state.workoutHistory]);
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [state.workoutHistory, allExercises]);
 
-  const [selectedExercise, setSelectedExercise] = useState('');
+  const [selectedExerciseKey, setSelectedExerciseKey] = useState('');
 
   // Auto-select first exercise if available
   React.useEffect(() => {
-    if (distinctExercises.length > 0 && !distinctExercises.includes(selectedExercise)) {
-      setSelectedExercise(distinctExercises[0]);
+    if (
+      distinctExercises.length > 0 &&
+      !distinctExercises.some((d) => d.key === selectedExerciseKey)
+    ) {
+      setSelectedExerciseKey(distinctExercises[0].key);
     }
-  }, [distinctExercises, selectedExercise]);
+  }, [distinctExercises, selectedExerciseKey]);
 
   // Exercise analytics
   const exerciseInsights = useMemo(() => {
-    if (!selectedExercise) return null;
+    if (!selectedExerciseKey) return null;
+    const selectedItem = distinctExercises.find((d) => d.key === selectedExerciseKey);
+    const displayName = selectedItem?.name || selectedExerciseKey;
 
     const sessionPoints = [];
     let peakWeight = 0;
     let peakRepsAtPeak = 0;
     let totalWeightSum = 0;
-    let totalSetsCount = 0;
+    let totalWeightSets = 0;
     let minWeight = Infinity;
     let bestEstimated1RM = 0;
+
+    let peakReps = 0;
+    let totalRepsSum = 0;
+    let totalRepSets = 0;
+    let minReps = Infinity;
     const historyLogs = [];
 
     // Traverse oldest to newest
     const sorted = [...state.workoutHistory].sort((a, b) => a.date.localeCompare(b.date));
 
     sorted.forEach((session) => {
-      const ex = session.exercises?.find((e) => e.name === selectedExercise);
-      if (!ex) return;
+      const matchingExercises = (session.exercises || []).filter(
+        (e) => normalizeExerciseKey(e.name) === selectedExerciseKey
+      );
+      if (matchingExercises.length === 0) return;
 
-      const validSets = ex.sets.filter((s) => Number(s.weight) > 0 || Number(s.reps) > 0);
-      if (validSets.length === 0) return;
+      matchingExercises.forEach((ex) => {
+        const validSets = ex.sets.filter((s) => Number(s.weight) > 0 || Number(s.reps) > 0);
+        if (validSets.length === 0) return;
 
-      let sessionMaxWeight = 0;
-      let sessionVolume = 0;
+        let sessionMaxWeight = 0;
+        let sessionMaxReps = 0;
+        let sessionVolume = 0;
 
-      validSets.forEach((s) => {
-        const w = Number(s.weight) || 0;
-        const r = Number(s.reps) || 0;
-        sessionVolume += w * r;
+        validSets.forEach((s) => {
+          const w = Number(s.weight) || 0;
+          const r = Number(s.reps) || 0;
+          sessionVolume += w * r;
 
-        if (w > 0) {
-          totalWeightSum += w;
-          totalSetsCount += 1;
-          if (w < minWeight) minWeight = w;
-        }
+          if (w > 0) {
+            totalWeightSum += w;
+            totalWeightSets += 1;
+            if (w < minWeight) minWeight = w;
+          }
 
-        if (w > sessionMaxWeight) sessionMaxWeight = w;
-        if (w > peakWeight || (w === peakWeight && r > peakRepsAtPeak)) {
-          peakWeight = w;
-          peakRepsAtPeak = r;
-        }
+          if (r > 0) {
+            totalRepsSum += r;
+            totalRepSets += 1;
+            if (r < minReps) minReps = r;
+            if (r > peakReps) peakReps = r;
+            if (r > sessionMaxReps) sessionMaxReps = r;
+          }
 
-        // Epley formula: 1RM = weight * (1 + reps/30)
-        const e1rm = w * (1 + r / 30);
-        if (e1rm > bestEstimated1RM) bestEstimated1RM = e1rm;
-      });
+          if (w > sessionMaxWeight) sessionMaxWeight = w;
+          if (w > peakWeight || (w === peakWeight && r > peakRepsAtPeak)) {
+            peakWeight = w;
+            peakRepsAtPeak = r;
+          }
 
-      sessionPoints.push({
-        date: session.date,
-        label: formatShort(session.date),
-        maxWeight: sessionMaxWeight,
-        volume: Math.round(sessionVolume),
-      });
+          // Epley formula: 1RM = weight * (1 + reps/30)
+          const e1rm = w * (1 + r / 30);
+          if (e1rm > bestEstimated1RM) bestEstimated1RM = e1rm;
+        });
 
-      historyLogs.push({
-        sessionId: session.sessionId,
-        date: session.date,
-        splitDay: session.splitDay,
-        sets: validSets,
-        volume: sessionVolume,
+        sessionPoints.push({
+          date: session.date,
+          label: formatShort(session.date),
+          maxWeight: sessionMaxWeight,
+          maxReps: sessionMaxReps,
+          volume: Math.round(sessionVolume),
+        });
+
+        historyLogs.push({
+          sessionId: session.sessionId,
+          date: session.date,
+          splitDay: session.splitDay,
+          sets: validSets,
+          volume: sessionVolume,
+          totalReps: validSets.reduce((sum, s) => sum + (Number(s.reps) || 0), 0),
+        });
       });
     });
 
-    const avgWeight = totalSetsCount > 0 ? (totalWeightSum / totalSetsCount).toFixed(1) : 0;
-    const details = getExerciseDetails(selectedExercise);
-    const suggested = getSuggestedWorkingWeight(selectedExercise, currentWeight, details.type === 'compound');
+    const isBodyweightOnly = peakWeight === 0 && peakReps > 0;
+    const avgWeight = totalWeightSets > 0 ? (totalWeightSum / totalWeightSets).toFixed(1) : 0;
+    const avgReps = totalRepSets > 0 ? (totalRepsSum / totalRepSets).toFixed(1) : 0;
+    const details = getExerciseDetails(displayName, state.customExercises);
+    const suggested = isBodyweightOnly
+      ? null
+      : getSuggestedWorkingWeight(displayName, currentWeight, details.type === 'compound');
 
     return {
+      displayName,
+      isBodyweightOnly,
       peakWeight,
       peakRepsAtPeak,
       avgWeight,
       minWeight: minWeight === Infinity ? 0 : minWeight,
       estimated1RM: Math.round(bestEstimated1RM),
+      peakReps,
+      avgReps,
+      minReps: minReps === Infinity ? 0 : minReps,
+      totalReps: totalRepsSum,
       suggested,
       sessionPoints,
       historyLogs: historyLogs.reverse(), // newest first
     };
-  }, [selectedExercise, state.workoutHistory, currentWeight]);
+  }, [selectedExerciseKey, distinctExercises, state.workoutHistory, state.customExercises, currentWeight]);
 
   // Bodyweight analytics
   const bodyweightInsights = useMemo(() => {
@@ -283,13 +327,13 @@ export default function HistoryInsightsView() {
                   Select Tracked Exercise
                 </label>
                 <select
-                  value={selectedExercise}
-                  onChange={(e) => setSelectedExercise(e.target.value)}
+                  value={selectedExerciseKey}
+                  onChange={(e) => setSelectedExerciseKey(e.target.value)}
                   className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2.5 text-sm font-extrabold text-slate-100 focus:border-emerald-500 focus:outline-none"
                 >
-                  {distinctExercises.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
+                  {distinctExercises.map((item) => (
+                    <option key={item.key} value={item.key}>
+                      {item.name}
                     </option>
                   ))}
                 </select>
@@ -298,47 +342,81 @@ export default function HistoryInsightsView() {
               {exerciseInsights && (
                 <>
                   {/* Summary Metric Cards */}
-                  <div className="grid grid-cols-4 gap-2">
-                    <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-2.5 text-center">
-                      <p className="text-[10px] font-bold uppercase text-slate-500">Peak</p>
-                      <p className="mt-0.5 text-base font-black text-slate-100">
-                        {exerciseInsights.peakWeight}
-                        <span className="text-[10px] text-slate-400 font-semibold ml-0.5">{unit}</span>
-                      </p>
-                      <p className="text-[10px] text-slate-400 font-bold">
-                        {exerciseInsights.peakRepsAtPeak > 0 ? `× ${exerciseInsights.peakRepsAtPeak}` : ''}
-                      </p>
+                  {exerciseInsights.isBodyweightOnly ? (
+                    <div className="grid grid-cols-4 gap-2">
+                      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-2.5 text-center">
+                        <p className="text-[10px] font-bold uppercase text-slate-500">Peak</p>
+                        <p className="mt-0.5 text-base font-black text-slate-100">
+                          {exerciseInsights.peakReps}
+                          <span className="text-[10px] text-slate-400 font-semibold ml-0.5">reps</span>
+                        </p>
+                      </div>
+                      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-2.5 text-center">
+                        <p className="text-[10px] font-bold uppercase text-slate-500">Avg</p>
+                        <p className="mt-0.5 text-base font-black text-slate-100">
+                          {exerciseInsights.avgReps}
+                          <span className="text-[10px] text-slate-400 font-semibold ml-0.5">reps</span>
+                        </p>
+                      </div>
+                      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-2.5 text-center">
+                        <p className="text-[10px] font-bold uppercase text-slate-500">Lowest</p>
+                        <p className="mt-0.5 text-base font-black text-slate-100">
+                          {exerciseInsights.minReps}
+                          <span className="text-[10px] text-slate-400 font-semibold ml-0.5">reps</span>
+                        </p>
+                      </div>
+                      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-2.5 text-center">
+                        <p className="text-[10px] font-bold uppercase text-slate-500">Total</p>
+                        <p className="mt-0.5 text-base font-black text-emerald-300">
+                          {exerciseInsights.totalReps}
+                          <span className="text-[10px] text-slate-400 font-semibold ml-0.5">reps</span>
+                        </p>
+                      </div>
                     </div>
+                  ) : (
+                    <div className="grid grid-cols-4 gap-2">
+                      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-2.5 text-center">
+                        <p className="text-[10px] font-bold uppercase text-slate-500">Peak</p>
+                        <p className="mt-0.5 text-base font-black text-slate-100">
+                          {exerciseInsights.peakWeight}
+                          <span className="text-[10px] text-slate-400 font-semibold ml-0.5">{unit}</span>
+                        </p>
+                        <p className="text-[10px] text-slate-400 font-bold">
+                          {exerciseInsights.peakRepsAtPeak > 0 ? `× ${exerciseInsights.peakRepsAtPeak}` : ''}
+                        </p>
+                      </div>
 
-                    <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-2.5 text-center">
-                      <p className="text-[10px] font-bold uppercase text-slate-500">Average</p>
-                      <p className="mt-0.5 text-base font-black text-slate-100">
-                        {exerciseInsights.avgWeight}
-                        <span className="text-[10px] text-slate-400 font-semibold ml-0.5">{unit}</span>
-                      </p>
-                      <p className="text-[10px] text-slate-500 font-semibold">working</p>
-                    </div>
+                      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-2.5 text-center">
+                        <p className="text-[10px] font-bold uppercase text-slate-500">Average</p>
+                        <p className="mt-0.5 text-base font-black text-slate-100">
+                          {exerciseInsights.avgWeight}
+                          <span className="text-[10px] text-slate-400 font-semibold ml-0.5">{unit}</span>
+                        </p>
+                        <p className="text-[10px] text-slate-500 font-semibold">working</p>
+                      </div>
 
-                    <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-2.5 text-center">
-                      <p className="text-[10px] font-bold uppercase text-slate-500">Lowest</p>
-                      <p className="mt-0.5 text-base font-black text-slate-100">
-                        {exerciseInsights.minWeight}
-                        <span className="text-[10px] text-slate-400 font-semibold ml-0.5">{unit}</span>
-                      </p>
-                      <p className="text-[10px] text-slate-500 font-semibold">baseline</p>
-                    </div>
+                      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-2.5 text-center">
+                        <p className="text-[10px] font-bold uppercase text-slate-500">Lowest</p>
+                        <p className="mt-0.5 text-base font-black text-slate-100">
+                          {exerciseInsights.minWeight}
+                          <span className="text-[10px] text-slate-400 font-semibold ml-0.5">{unit}</span>
+                        </p>
+                        <p className="text-[10px] text-slate-500 font-semibold">baseline</p>
+                      </div>
 
-                    <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-2.5 text-center">
-                      <p className="text-[10px] font-bold uppercase text-slate-500">Est. 1RM</p>
-                      <p className="mt-0.5 text-base font-black text-amber-300">
-                        {exerciseInsights.estimated1RM}
-                        <span className="text-[10px] text-slate-400 font-semibold ml-0.5">{unit}</span>
-                      </p>
-                      <p className="text-[10px] text-amber-400/80 font-bold">Epley max</p>
+                      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-2.5 text-center">
+                        <p className="text-[10px] font-bold uppercase text-slate-500">Est. 1RM</p>
+                        <p className="mt-0.5 text-base font-black text-amber-300">
+                          {exerciseInsights.estimated1RM}
+                          <span className="text-[10px] text-slate-400 font-semibold ml-0.5">{unit}</span>
+                        </p>
+                        <p className="text-[10px] text-amber-400/80 font-bold">Epley max</p>
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   {/* Suggested Working Weight based on Bodyweight */}
+                  {!exerciseInsights.isBodyweightOnly && (
                   <div className="rounded-2xl border border-indigo-500/30 bg-indigo-500/10 p-4">
                     <div className="flex items-center gap-2">
                       <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-500 text-[11px] font-black text-slate-950">
@@ -376,11 +454,14 @@ export default function HistoryInsightsView() {
                       </p>
                     )}
                   </div>
+                  )}
 
                   {/* Recharts Progression Chart */}
                   <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
                     <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">
-                      Working Weight Progression ({unit})
+                      {exerciseInsights.isBodyweightOnly
+                        ? 'Max Reps per Set Progression'
+                        : `Working Weight Progression (${unit})`}
                     </h3>
                     <div className="mt-2 h-48">
                       <ResponsiveContainer width="100%" height="100%">
@@ -407,11 +488,15 @@ export default function HistoryInsightsView() {
                               fontSize: 12,
                             }}
                             labelStyle={{ color: '#e2e8f0' }}
-                            formatter={(value) => [`${value} ${unit}`, 'Max Weight']}
+                            formatter={(value) =>
+                              exerciseInsights.isBodyweightOnly
+                                ? [`${value} reps`, 'Max Reps']
+                                : [`${value} ${unit}`, 'Max Weight']
+                            }
                           />
                           <Line
                             type="monotone"
-                            dataKey="maxWeight"
+                            dataKey={exerciseInsights.isBodyweightOnly ? 'maxReps' : 'maxWeight'}
                             stroke="#34d399"
                             strokeWidth={2.5}
                             dot={{ r: 3, fill: '#34d399', strokeWidth: 0 }}
@@ -433,13 +518,24 @@ export default function HistoryInsightsView() {
                           key={`${log.sessionId}-${idx}`}
                           className="rounded-xl border border-slate-800 bg-slate-900/60 p-3"
                         >
-                          <div className="flex items-center justify-between">
+                          <div className="flex items-center justify-between gap-2">
                             <span className="text-xs font-bold text-slate-200">
                               {formatLong(log.date)}
                             </span>
-                            <span className="text-[11px] font-semibold text-emerald-400">
-                              {Math.round(log.volume)} {unit} volume
-                            </span>
+                            <div className="flex items-center gap-2">
+                              <span className="text-[11px] font-semibold text-emerald-400">
+                                {exerciseInsights.isBodyweightOnly
+                                  ? `${log.totalReps} total reps`
+                                  : `${Math.round(log.volume)} ${unit} volume`}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => navigate(`/session/edit/${log.sessionId}`)}
+                                className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-300 hover:bg-amber-500/20 active:scale-95"
+                              >
+                                Edit
+                              </button>
+                            </div>
                           </div>
                           <div className="mt-2 flex flex-wrap gap-1.5">
                             {log.sets.map((s) => (

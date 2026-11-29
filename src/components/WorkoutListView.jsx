@@ -11,12 +11,27 @@ export default function WorkoutListView() {
   const today = todayISO();
   const unit = state.userProfile?.unit || 'kg';
   const [expandedSession, setExpandedSession] = useState(null);
+  const [historySearch, setHistorySearch] = useState('');
+  const [showAllHistory, setShowAllHistory] = useState(false);
 
   const isAttendedToday = (state.attendanceHistory || []).some((a) => a.date === today);
 
   const sortedHistory = [...state.workoutHistory].sort((a, b) =>
     b.date.localeCompare(a.date) || b.sessionId.localeCompare(a.sessionId)
   );
+
+  const filteredHistory = historySearch.trim()
+    ? sortedHistory.filter((s) => {
+        const q = historySearch.toLowerCase();
+        return (
+          s.splitDay?.toLowerCase().includes(q) ||
+          s.date?.includes(q) ||
+          s.exercises?.some((e) => e.name.toLowerCase().includes(q))
+        );
+      })
+    : sortedHistory;
+
+  const visibleHistory = showAllHistory ? filteredHistory : filteredHistory.slice(0, 15);
 
   return (
     <div className="space-y-5 px-4 pt-5 pb-8">
@@ -141,7 +156,21 @@ export default function WorkoutListView() {
           </p>
         ) : (
           <div className="mt-3 space-y-2.5">
-            {sortedHistory.slice(0, 15).map((session) => {
+            {sortedHistory.length > 5 && (
+              <input
+                type="text"
+                placeholder="Search history by split, date, or exercise..."
+                value={historySearch}
+                onChange={(e) => setHistorySearch(e.target.value)}
+                className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+              />
+            )}
+            {visibleHistory.length === 0 ? (
+              <p className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 text-center text-xs text-slate-500">
+                No sessions match &quot;{historySearch}&quot;.
+              </p>
+            ) : (
+              visibleHistory.map((session) => {
               const isExpanded = expandedSession === session.sessionId;
               const totalVolume = session.exercises.reduce(
                 (sum, ex) =>
@@ -176,15 +205,24 @@ export default function WorkoutListView() {
                       </p>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setExpandedSession(isExpanded ? null : session.sessionId)
-                      }
-                      className="rounded-lg bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-slate-300 hover:bg-slate-700"
-                    >
-                      {isExpanded ? 'Hide' : 'Details'}
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/session/edit/${session.sessionId}`)}
+                        className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-bold text-amber-300 hover:bg-amber-500/20"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedSession(isExpanded ? null : session.sessionId)
+                        }
+                        className="rounded-lg bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-slate-300 hover:bg-slate-700"
+                      >
+                        {isExpanded ? 'Hide' : 'Details'}
+                      </button>
+                    </div>
                   </div>
 
                   {/* Expanded Session Breakdown */}
@@ -222,7 +260,19 @@ export default function WorkoutListView() {
                   )}
                 </div>
               );
-            })}
+            })
+            )}
+            {filteredHistory.length > 15 && (
+              <button
+                type="button"
+                onClick={() => setShowAllHistory((v) => !v)}
+                className="w-full rounded-xl border border-slate-800 bg-slate-900/60 py-2.5 text-xs font-bold text-slate-300 hover:bg-slate-800"
+              >
+                {showAllHistory
+                  ? 'Show recent 15'
+                  : `Show all (${filteredHistory.length} sessions)`}
+              </button>
+            )}
           </div>
         )}
       </section>

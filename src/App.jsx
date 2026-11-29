@@ -4,6 +4,7 @@ import Navigation from './components/Navigation.jsx';
 import DashboardView from './components/DashboardView.jsx';
 import WorkoutListView from './components/WorkoutListView.jsx';
 import ActiveWorkoutView from './components/ActiveWorkoutView.jsx';
+import EditSessionView from './components/EditSessionView.jsx';
 import SettingsView from './components/SettingsView.jsx';
 import HistoryInsightsView from './components/HistoryInsightsView.jsx';
 import CalendarView from './components/CalendarView.jsx';
@@ -18,6 +19,7 @@ export default function App() {
           <Route path="/" element={<DashboardView />} />
           <Route path="/workouts" element={<WorkoutListView />} />
           <Route path="/workout/:splitKey" element={<ActiveWorkoutView />} />
+          <Route path="/session/edit/:sessionId" element={<EditSessionView />} />
           <Route path="/calendar" element={<CalendarView />} />
           <Route path="/insights" element={<HistoryInsightsView />} />
           <Route path="/history" element={<HistoryInsightsView />} />

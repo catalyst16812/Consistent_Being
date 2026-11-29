@@ -1,13 +1,14 @@
 // "Ghosting": look up the most recently recorded session for an exercise
 // and return its working set (weight + reps) as the progressive-overload
 // placeholder target. Supports weighted, bodyweight (0 kg), and rep-focused exercises.
+import { sameExerciseName } from './exerciseMatch.js';
 
 export function getGhost(exerciseName, workoutHistory) {
   if (!exerciseName || !Array.isArray(workoutHistory)) return null;
 
   for (let i = workoutHistory.length - 1; i >= 0; i -= 1) {
     const session = workoutHistory[i];
-    const exercise = session?.exercises?.find((e) => e.name === exerciseName);
+    const exercise = session?.exercises?.find((e) => sameExerciseName(e.name, exerciseName));
     if (!exercise?.sets?.length) continue;
 
     // Find sets that have either weight > 0 or reps > 0

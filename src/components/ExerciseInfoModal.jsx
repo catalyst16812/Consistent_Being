@@ -1,5 +1,6 @@
 import React from 'react';
 import { getExerciseDetails } from '../data/exercises.js';
+import { useAppState } from '../context/AppStateContext.jsx';
 
 /**
  * Information modal detailing the exercise:
@@ -9,9 +10,10 @@ import { getExerciseDetails } from '../data/exercises.js';
  * - Overview and context
  */
 export default function ExerciseInfoModal({ open, exerciseName, onClose }) {
+  const { state } = useAppState();
   if (!open || !exerciseName) return null;
 
-  const details = getExerciseDetails(exerciseName);
+  const details = getExerciseDetails(exerciseName, state.customExercises);
 
   return (
     <div

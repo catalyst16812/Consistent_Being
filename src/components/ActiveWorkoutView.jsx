@@ -2,12 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAppState } from '../context/AppStateContext.jsx';
 import { formatLong } from '../utils/dates.js';
-import { getGhost } from '../utils/ghost.js';
-import ExerciseRow from './ExerciseRow.jsx';
+import {
+  confirmWeightTypoWarnings,
+  findWeightTypoWarnings,
+} from '../utils/sessionUtils.js';
 import RestTimer from './RestTimer.jsx';
-import ExerciseSwapModal from './ExerciseSwapModal.jsx';
-import AddExerciseModal from './AddExerciseModal.jsx';
-import CardioLogger from './CardioLogger.jsx';
+import SessionExerciseEditor from './SessionExerciseEditor.jsx';
 
 export default function ActiveWorkoutView() {
   const { state, activeSplit, startDraft, updateDraft, clearDraft, commitSession } =
@@ -20,8 +20,6 @@ export default function ActiveWorkoutView() {
   // Target split day definition for current route
   const currentSplitDay = activeSplit?.find((s) => s.key === splitKey) || activeSplit?.[0];
 
-  const [swapIndex, setSwapIndex] = useState(null);
-  const [addExerciseOpen, setAddExerciseOpen] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const firstRender = useRef(true);
@@ -107,6 +105,9 @@ export default function ActiveWorkoutView() {
       return;
     }
 
+    const warnings = findWeightTypoWarnings(draft.exercises, state.workoutHistory);
+    if (!confirmWeightTypoWarnings(warnings, unit)) return;
+
     setIsSubmitting(true);
     const res = commitSession();
     if (res.ok) {
@@ -122,25 +123,6 @@ export default function ActiveWorkoutView() {
       clearDraft();
       navigate('/workouts');
     }
-  };
-
-  const handleAddNewExercise = ({ name, targetReps, sets }) => {
-    updateDraft((d) => ({
-      ...d,
-      exercises: [
-        ...d.exercises,
-        {
-          name,
-          originalName: name,
-          targetReps,
-          sets: Array.from({ length: sets }, (_, idx) => ({
-            setNumber: idx + 1,
-            weight: '',
-            reps: '',
-          })),
-        },
-      ],
-    }));
   };
 
   return (
@@ -183,91 +165,21 @@ export default function ActiveWorkoutView() {
 
       <RestTimer />
 
-      {/* Exercises List */}
-      <div className="space-y-3">
-        {draft.exercises.map((ex, i) => (
-          <ExerciseRow
-            key={`${ex.name}-${i}`}
-            exercise={ex}
-            unit={unit}
-            ghost={getGhost(ex.name, state.workoutHistory)}
-            onSetChange={(setNumber, field, value) =>
-              updateDraft((d) => ({
-                ...d,
-                exercises: d.exercises.map((e, j) =>
-                  j === i
-                    ? {
-                        ...e,
-                        sets: e.sets.map((s) =>
-                          s.setNumber === setNumber ? { ...s, [field]: value } : s
-                        ),
-                      }
-                    : e
-                ),
-              }))
-            }
-            onAddSet={() =>
-              updateDraft((d) => ({
-                ...d,
-                exercises: d.exercises.map((e, j) =>
-                  j === i && e.sets.length < 6
-                    ? {
-                        ...e,
-                        sets: [
-                          ...e.sets,
-                          {
-                            setNumber: e.sets.length + 1,
-                            weight: '',
-                            reps: '',
-                          },
-                        ],
-                      }
-                    : e
-                ),
-              }))
-            }
-            onRemoveSet={(setNumber) =>
-              updateDraft((d) => ({
-                ...d,
-                exercises: d.exercises.map((e, j) =>
-                  j === i
-                    ? {
-                        ...e,
-                        sets: e.sets
-                          .filter((s) => s.setNumber !== setNumber)
-                          .map((s, k) => ({ ...s, setNumber: k + 1 })),
-                      }
-                    : e
-                ),
-              }))
-            }
-            onRemoveExercise={() => {
-              if (window.confirm(`Remove "${ex.name}" from today's workout?`)) {
-                updateDraft((d) => ({
-                  ...d,
-                  exercises: d.exercises.filter((_, j) => j !== i),
-                }));
-              }
-            }}
-            onSwap={() => setSwapIndex(i)}
-          />
-        ))}
-
-        {/* Add new exercise button */}
-        <button
-          type="button"
-          onClick={() => setAddExerciseOpen(true)}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-800 bg-slate-900/40 py-3 text-xs font-bold text-slate-300 transition hover:border-emerald-500/50 hover:bg-slate-900/80 hover:text-emerald-300 active:scale-[0.99]"
-        >
-          <span className="text-base leading-none">+</span> Add Exercise to this Session
-        </button>
-      </div>
-
-      {/* Cardio Finisher Section (0 XP) */}
-      <CardioLogger
-        unit={unit === 'lbs' ? 'miles' : 'km'}
-        initialData={draft.cardio}
-        onSave={(cardioData) => updateDraft((d) => ({ ...d, cardio: cardioData }))}
+      <SessionExerciseEditor
+        exercises={draft.exercises}
+        cardio={draft.cardio}
+        workoutHistory={state.workoutHistory}
+        unit={unit}
+        onChangeExercises={(updater) =>
+          updateDraft((d) => ({
+            ...d,
+            exercises:
+              typeof updater === 'function' ? updater(d.exercises) : updater,
+          }))
+        }
+        onChangeCardio={(cardioData) =>
+          updateDraft((d) => ({ ...d, cardio: cardioData }))
+        }
       />
 
       <div className="space-y-2 pt-1 pb-4">
@@ -287,29 +199,6 @@ export default function ActiveWorkoutView() {
           Discard session
         </button>
       </div>
-
-      {/* Exercise Swap Modal */}
-      <ExerciseSwapModal
-        open={swapIndex !== null}
-        currentName={swapIndex !== null ? draft.exercises[swapIndex].name : ''}
-        originalName={swapIndex !== null ? draft.exercises[swapIndex].originalName : ''}
-        onClose={() => setSwapIndex(null)}
-        onSelect={(name) => {
-          const i = swapIndex;
-          updateDraft((d) => ({
-            ...d,
-            exercises: d.exercises.map((e, j) => (j === i ? { ...e, name } : e)),
-          }));
-          setSwapIndex(null);
-        }}
-      />
-
-      {/* Add New Exercise Modal */}
-      <AddExerciseModal
-        open={addExerciseOpen}
-        onClose={() => setAddExerciseOpen(false)}
-        onAdd={handleAddNewExercise}
-      />
     </div>
   );
 }

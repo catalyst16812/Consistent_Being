@@ -1,24 +1,41 @@
-import React, { useState } from 'react';
-import { EXERCISE_DATABASE, getEquipmentEmoji, getTypeEmoji } from '../data/exercises.js';
+import React, { useEffect, useState } from 'react';
+import { getEquipmentEmoji, getTypeEmoji } from '../data/exercises.js';
+import { useAppState } from '../context/AppStateContext.jsx';
+
+const makeDefaultDays = (count = 4) =>
+  Array.from({ length: count }, (_, i) => ({
+    key: `custom-day-${i + 1}`,
+    day: i + 1,
+    label: `Day ${i + 1} - Routine`,
+    short: `Day ${i + 1}`,
+    focus: 'Strength & Hypertrophy',
+    exercises: [],
+  }));
 
 export default function CustomSplitBuilderModal({ open, initialSplit, onClose, onSave }) {
+  const { allExercises, addCustomExercise } = useAppState();
   const [daysCount, setDaysCount] = useState(initialSplit?.length || 4);
   const [activeDayIdx, setActiveDayIdx] = useState(0);
 
   // Initialize or re-shape custom split days array
-  const [days, setDays] = useState(() => {
+  const [days, setDays] = useState(() =>
+    Array.isArray(initialSplit) && initialSplit.length > 0
+      ? initialSplit
+      : makeDefaultDays(4)
+  );
+
+  // Keep modal state synchronized whenever opened or when initialSplit changes (e.g. after JSON import)
+  useEffect(() => {
+    if (!open) return;
     if (Array.isArray(initialSplit) && initialSplit.length > 0) {
-      return initialSplit;
+      setDays(initialSplit.map((d) => ({ ...d, exercises: [...(d.exercises || [])] })));
+      setDaysCount(initialSplit.length);
+    } else {
+      setDays(makeDefaultDays(4));
+      setDaysCount(4);
     }
-    return Array.from({ length: 4 }, (_, i) => ({
-      key: `custom-day-${i + 1}`,
-      day: i + 1,
-      label: `Day ${i + 1} - Routine`,
-      short: `Day ${i + 1}`,
-      focus: 'Strength & Hypertrophy',
-      exercises: [],
-    }));
-  });
+    setActiveDayIdx(0);
+  }, [open, initialSplit]);
 
   const [addExerciseOpen, setAddExerciseOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -62,7 +79,7 @@ export default function CustomSplitBuilderModal({ open, initialSplit, onClose, o
   const handleAddExerciseToDay = (exercise) => {
     const newEx = {
       name: exercise.name,
-      targetReps: exercise.focus.match(/\d+–\d+|\d+-\d+/)?.[0]?.replace('–', '-') || '8-12',
+      targetReps: exercise.focus?.match(/\d+–\d+|\d+-\d+/)?.[0]?.replace('–', '-') || '8-12',
       sets: 3,
     };
     setDays((prev) =>
@@ -73,6 +90,26 @@ export default function CustomSplitBuilderModal({ open, initialSplit, onClose, o
       )
     );
     setAddExerciseOpen(false);
+    setSearch('');
+  };
+
+  const handleCreateAndAddCustom = () => {
+    const { name } = addCustomExercise({ name: search });
+    if (!name) return;
+    handleAddExerciseToDay({ name, focus: '' });
+  };
+
+  const handleMoveExercise = (exIdx, delta) => {
+    setDays((prev) =>
+      prev.map((d, idx) => {
+        if (idx !== activeDayIdx) return d;
+        const targetIdx = exIdx + delta;
+        if (targetIdx < 0 || targetIdx >= d.exercises.length) return d;
+        const copy = [...d.exercises];
+        [copy[exIdx], copy[targetIdx]] = [copy[targetIdx], copy[exIdx]];
+        return { ...d, exercises: copy };
+      })
+    );
   };
 
   const handleRemoveExerciseFromDay = (exIdx) => {
@@ -112,14 +149,15 @@ export default function CustomSplitBuilderModal({ open, initialSplit, onClose, o
     onClose();
   };
 
-  const filteredCatalog = EXERCISE_DATABASE.filter((e) => {
+  const filteredCatalog = allExercises.filter((e) => {
     const q = search.toLowerCase();
     const matchSearch =
+      !q ||
       e.name.toLowerCase().includes(q) ||
-      e.primaryMuscles.some((m) => m.toLowerCase().includes(q));
+      (e.primaryMuscles || []).some((m) => m.toLowerCase().includes(q));
     const matchMuscle =
       selectedMuscle === 'All' ||
-      e.primaryMuscles.some((m) => m.toLowerCase().includes(selectedMuscle.toLowerCase()));
+      (e.primaryMuscles || []).some((m) => m.toLowerCase().includes(selectedMuscle.toLowerCase()));
     return matchSearch && matchMuscle;
   });
 
@@ -276,15 +314,36 @@ export default function CustomSplitBuilderModal({ open, initialSplit, onClose, o
                         />
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveExerciseFromDay(exIdx)}
-                      className="rounded p-1 text-slate-500 hover:text-rose-400"
-                    >
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
-                        <path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                      </svg>
-                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        disabled={exIdx === 0}
+                        onClick={() => handleMoveExercise(exIdx, -1)}
+                        aria-label="Move exercise up"
+                        className="rounded px-1.5 py-1 text-xs font-bold text-slate-400 hover:bg-slate-800 hover:text-slate-100 disabled:opacity-30"
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        disabled={exIdx === currentDay.exercises.length - 1}
+                        onClick={() => handleMoveExercise(exIdx, 1)}
+                        aria-label="Move exercise down"
+                        className="rounded px-1.5 py-1 text-xs font-bold text-slate-400 hover:bg-slate-800 hover:text-slate-100 disabled:opacity-30"
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveExerciseFromDay(exIdx)}
+                        className="rounded p-1 text-slate-500 hover:text-rose-400"
+                        aria-label="Remove exercise"
+                      >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
+                          <path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -340,17 +399,36 @@ export default function CustomSplitBuilderModal({ open, initialSplit, onClose, o
                     onClick={() => handleAddExerciseToDay(ex)}
                     className="flex cursor-pointer items-center justify-between rounded-lg border border-slate-800 bg-slate-800/40 p-2 hover:border-emerald-500/50 hover:bg-slate-800"
                   >
-                    <div>
-                      <p className="text-xs font-bold text-slate-100">{ex.name}</p>
+                    <div className="min-w-0 pr-2">
+                      <div className="flex items-center gap-1.5">
+                        <p className="truncate text-xs font-bold text-slate-100">{ex.name}</p>
+                        {ex.isCustom && (
+                          <span className="shrink-0 rounded bg-indigo-500/25 px-1.5 py-0.2 text-[9px] font-bold uppercase text-indigo-300">
+                            Custom
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[10px] text-slate-400">
                         {getTypeEmoji(ex.type)} {ex.type} · {getEquipmentEmoji(ex.equipment)} {ex.equipment}
                       </p>
                     </div>
-                    <span className="rounded bg-slate-700 px-2 py-0.5 text-[10px] font-bold text-slate-200">
+                    <span className="shrink-0 rounded bg-slate-700 px-2 py-0.5 text-[10px] font-bold text-slate-200">
                       + Add
                     </span>
                   </div>
                 ))}
+                {filteredCatalog.length === 0 && search.trim() && (
+                  <div className="p-3 text-center space-y-2">
+                    <p className="text-xs text-slate-400">No match in library.</p>
+                    <button
+                      type="button"
+                      onClick={handleCreateAndAddCustom}
+                      className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-300"
+                    >
+                      + Save &amp; Add &quot;{search.trim()}&quot;
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>

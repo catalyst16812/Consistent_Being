@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAppState } from '../context/AppStateContext.jsx';
 import {
   todayISO,
@@ -21,6 +22,7 @@ export default function CalendarView() {
     markAttendance,
     unmarkAttendance,
   } = useAppState();
+  const navigate = useNavigate();
 
   const today = todayISO();
   const [viewDate, setViewDate] = useState(() => new Date());
@@ -381,13 +383,22 @@ export default function CalendarView() {
               );
               return (
                 <div key={idx} className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-black text-emerald-300">
-                      🏋️ {w.splitDay}
-                    </span>
-                    <span className="text-[11px] font-semibold text-emerald-400">
-                      {Math.round(totalVolume)} {selectedDetails.unit} · {totalSets} sets
-                    </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <span className="text-xs font-black text-emerald-300">
+                        🏋️ {w.splitDay}
+                      </span>
+                      <span className="ml-2 text-[11px] font-semibold text-emerald-400">
+                        {Math.round(totalVolume)} {selectedDetails.unit} · {totalSets} sets
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/session/edit/${w.sessionId}`)}
+                      className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-300 hover:bg-amber-500/25 active:scale-95"
+                    >
+                      Edit
+                    </button>
                   </div>
                   <div className="mt-1.5 flex flex-wrap gap-1">
                     {w.exercises.map((e, eIdx) => (

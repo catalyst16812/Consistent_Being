@@ -3,11 +3,20 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
-import { CORE_LIFTS, PRESET_SPLITS } from '../data/exercises.js';
+import { CORE_LIFTS, EXERCISE_DATABASE, PRESET_SPLITS } from '../data/exercises.js';
 import { todayISO, isoWeekKey, addDaysISO } from '../utils/dates.js';
+import {
+  cleanExerciseName,
+  findExerciseInLibrary,
+  normalizeExerciseKey,
+  sameExerciseName,
+  toCanonicalDisplayName,
+} from '../utils/exerciseMatch.js';
+import { sanitizeSessionExercises } from '../utils/sessionUtils.js';
 import {
   levelFromXp,
   xpToReachLevel,
@@ -37,11 +46,86 @@ export const DEFAULT_STATE = {
   weightHistory: [],
   // Gym attendance records (presence without full sets): [{ id, date: 'YYYY-MM-DD', timestamp }]
   attendanceHistory: [],
+  // User-created custom exercises persisted across sessions
+  customExercises: [],
   // ['2026-W35', ...] — weeks where the full split was completed (+100 XP)
   completedSplitWeeks: [],
   // Auto-saved in-progress session (survives accidental browser closure)
   activeDraft: null,
 };
+
+/** Build a normalized custom exercise object compatible with EXERCISE_DATABASE. */
+export function buildCustomExerciseRecord({
+  name,
+  type = 'isolation',
+  equipment = 'Dumbbell',
+  primaryMuscle = 'Target Muscle',
+}) {
+  const cleaned = cleanExerciseName(name) || 'Custom Exercise';
+  const normalizedType = type === 'compound' ? 'compound' : 'isolation';
+  return {
+    name: cleaned,
+    family: 'custom',
+    type: normalizedType,
+    equipment: equipment || 'Other',
+    primaryMuscles: [primaryMuscle || 'Target Muscle'],
+    secondaryMuscles: [],
+    isCustom: true,
+    focus:
+      normalizedType === 'compound'
+        ? 'Focus on controlled form and progressive overload (6–10 reps)'
+        : 'Focus on strict isolation, tempo, and full range of motion (10–15 reps)',
+    tips: ['Custom exercise saved to your personal library.'],
+    description: 'User-defined custom movement.',
+  };
+}
+
+/**
+ * Deduplicate customExercises and auto-backfill any non-catalog exercises
+ * found in workoutHistory or customSplit (e.g., created before persistence existed).
+ */
+function hydrateCustomExercises(rawCustom = [], workoutHistory = [], customSplit = null) {
+  const result = [];
+  const seenKeys = new Set(EXERCISE_DATABASE.map((e) => normalizeExerciseKey(e.name)));
+
+  const pushUnique = (candidate) => {
+    const cleaned = cleanExerciseName(candidate?.name || candidate);
+    const key = normalizeExerciseKey(cleaned);
+    if (!key || seenKeys.has(key)) return;
+    seenKeys.add(key);
+    if (typeof candidate === 'object' && candidate !== null) {
+      result.push({
+        ...buildCustomExerciseRecord({
+          name: cleaned,
+          type: candidate.type,
+          equipment: candidate.equipment,
+          primaryMuscle: candidate.primaryMuscles?.[0],
+        }),
+        ...candidate,
+        name: cleaned,
+        isCustom: true,
+      });
+    } else {
+      result.push(buildCustomExerciseRecord({ name: cleaned }));
+    }
+  };
+
+  if (Array.isArray(rawCustom)) {
+    rawCustom.forEach(pushUnique);
+  }
+  if (Array.isArray(workoutHistory)) {
+    workoutHistory.forEach((sess) => {
+      sess?.exercises?.forEach((ex) => pushUnique(ex?.name));
+    });
+  }
+  if (Array.isArray(customSplit)) {
+    customSplit.forEach((day) => {
+      day?.exercises?.forEach((ex) => pushUnique(ex?.name));
+    });
+  }
+
+  return result;
+}
 
 export function getActiveSplit(userProfile) {
   if (
@@ -57,6 +141,10 @@ export function getActiveSplit(userProfile) {
 
 function withDefaults(raw) {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_STATE };
+  const workoutHistory = Array.isArray(raw.workoutHistory) ? raw.workoutHistory : [];
+  const customSplit = Array.isArray(raw.userProfile?.customSplit)
+    ? raw.userProfile.customSplit
+    : null;
   return {
     ...DEFAULT_STATE,
     ...raw,
@@ -75,14 +163,13 @@ function withDefaults(raw) {
           : 75,
       streakWeeks: Number(raw.userProfile?.streakWeeks) || 0,
       activeSplitKey: raw.userProfile?.activeSplitKey || 'preset-pplul',
-      customSplit: Array.isArray(raw.userProfile?.customSplit)
-        ? raw.userProfile.customSplit
-        : null,
+      customSplit,
     },
-    workoutHistory: Array.isArray(raw.workoutHistory) ? raw.workoutHistory : [],
+    workoutHistory,
     cardioHistory: Array.isArray(raw.cardioHistory) ? raw.cardioHistory : [],
     weightHistory: Array.isArray(raw.weightHistory) ? raw.weightHistory : [],
     attendanceHistory: Array.isArray(raw.attendanceHistory) ? raw.attendanceHistory : [],
+    customExercises: hydrateCustomExercises(raw.customExercises, workoutHistory, customSplit),
     completedSplitWeeks: Array.isArray(raw.completedSplitWeeks)
       ? raw.completedSplitWeeks
       : [],
@@ -308,22 +395,7 @@ export function AppStateProvider({ children }) {
     const draft = s.activeDraft;
     if (!draft) return { ok: false, reason: 'No active session' };
 
-    const exercises = draft.exercises
-      .map((ex) => ({
-        name: ex.name,
-        targetReps: ex.targetReps,
-        sets: ex.sets
-          .filter(
-            (set) =>
-              (Number(set.weight) || 0) > 0 || (Number(set.reps) || 0) > 0
-          )
-          .map((set, i) => ({
-            setNumber: i + 1,
-            weight: Number(set.weight) || 0,
-            reps: Number(set.reps) || 0,
-          })),
-      }))
-      .filter((ex) => ex.sets.length > 0);
+    const exercises = sanitizeSessionExercises(draft.exercises);
 
     if (exercises.length === 0 && !draft.cardio) {
       return { ok: false, reason: 'Log at least one set or cardio.' };
@@ -334,7 +406,7 @@ export function AppStateProvider({ children }) {
     let gained = 50;
 
     for (const lift of CORE_LIFTS) {
-      const ex = exercises.find((e) => e.name === lift);
+      const ex = exercises.find((e) => sameExerciseName(e.name, lift));
       if (!ex) continue;
       const range = parseRepsRange(ex.targetReps);
       if (range && ex.sets.every((set) => set.reps >= range.upper)) {
@@ -400,6 +472,224 @@ export function AppStateProvider({ children }) {
     return { ok: true, total: gained, lines, session };
   }, [fireXp]);
 
+  /**
+   * Edit an existing committed workout session (sets, weights, reps, exercises, date, cardio).
+   * Preserves previously earned XP so fixing typos never penalizes leveling.
+   */
+  const updateSession = useCallback((sessionId, updatedData) => {
+    const s = stateRef.current;
+    const existing = s.workoutHistory.find((sess) => sess.sessionId === sessionId);
+    if (!existing) return { ok: false, reason: 'Session not found.' };
+
+    const exercises = sanitizeSessionExercises(updatedData?.exercises || []);
+    const nextCardio = updatedData?.cardio || null;
+    if (exercises.length === 0 && !nextCardio) {
+      return { ok: false, reason: 'Log at least one set or cardio entry.' };
+    }
+
+    const nextDate = updatedData?.date || existing.date;
+    const nextSplitDay = cleanExerciseName(updatedData?.splitDay) || existing.splitDay;
+
+    const updatedSession = {
+      ...existing,
+      date: nextDate,
+      splitDay: nextSplitDay,
+      exercises,
+      cardio: nextCardio,
+    };
+
+    const nextHistory = s.workoutHistory.map((sess) =>
+      sess.sessionId === sessionId ? updatedSession : sess
+    );
+
+    const existingCardioEntry = (s.cardioHistory || []).find(
+      (c) => c.sessionId === sessionId
+    );
+    const filteredCardio = (s.cardioHistory || []).filter(
+      (c) => c.sessionId !== sessionId
+    );
+    const nextCardioHistory = nextCardio
+      ? [
+          ...filteredCardio,
+          {
+            id: existingCardioEntry?.id || `cardio-${Date.now()}`,
+            date: nextDate,
+            sessionId,
+            ...nextCardio,
+          },
+        ]
+      : filteredCardio;
+
+    setState((curr) => ({
+      ...curr,
+      workoutHistory: nextHistory,
+      cardioHistory: nextCardioHistory,
+      customExercises: hydrateCustomExercises(
+        curr.customExercises,
+        nextHistory,
+        curr.userProfile?.customSplit
+      ),
+    }));
+
+    return { ok: true, session: updatedSession };
+  }, []);
+
+  /**
+   * Add a custom exercise to the user's persistent library (case-insensitive dedupe).
+   * Returns { name, created } with the canonical stored name.
+   */
+  const addCustomExercise = useCallback(({ name, type, equipment, primaryMuscle }) => {
+    const cleaned = cleanExerciseName(name);
+    if (!cleaned) return { name: '', created: false };
+
+    const s = stateRef.current;
+    const fullLib = [...EXERCISE_DATABASE, ...(s.customExercises || [])];
+    const existing = findExerciseInLibrary(cleaned, fullLib);
+    if (existing) {
+      return { name: existing.name, created: false };
+    }
+
+    const record = buildCustomExerciseRecord({
+      name: cleaned,
+      type,
+      equipment,
+      primaryMuscle,
+    });
+
+    setState((curr) => {
+      const currFull = [...EXERCISE_DATABASE, ...(curr.customExercises || [])];
+      if (findExerciseInLibrary(cleaned, currFull)) return curr;
+      return {
+        ...curr,
+        customExercises: [...(curr.customExercises || []), record],
+      };
+    });
+
+    return { name: record.name, created: true };
+  }, []);
+
+  /** Update a custom exercise's metadata or display name (also renames matching logs). */
+  const updateCustomExercise = useCallback((oldName, updates) => {
+    const nextCleaned = updates?.name ? cleanExerciseName(updates.name) : cleanExerciseName(oldName);
+    if (!nextCleaned) return;
+
+    setState((curr) => {
+      const shouldRename = !sameExerciseName(oldName, nextCleaned) || oldName !== nextCleaned;
+      const nextHistory = shouldRename
+        ? curr.workoutHistory.map((sess) => ({
+            ...sess,
+            exercises: (sess.exercises || []).map((ex) =>
+              sameExerciseName(ex.name, oldName) ? { ...ex, name: nextCleaned } : ex
+            ),
+          }))
+        : curr.workoutHistory;
+
+      const nextDraft =
+        shouldRename && curr.activeDraft
+          ? {
+              ...curr.activeDraft,
+              exercises: curr.activeDraft.exercises.map((ex) =>
+                sameExerciseName(ex.name, oldName) ? { ...ex, name: nextCleaned } : ex
+              ),
+            }
+          : curr.activeDraft;
+
+      const updatedCustom = (curr.customExercises || []).map((ex) => {
+        if (!sameExerciseName(ex.name, oldName)) return ex;
+        return {
+          ...ex,
+          name: nextCleaned,
+          type: updates?.type || ex.type,
+          equipment: updates?.equipment || ex.equipment,
+          primaryMuscles: updates?.primaryMuscle ? [updates.primaryMuscle] : ex.primaryMuscles,
+        };
+      });
+
+      return {
+        ...curr,
+        workoutHistory: nextHistory,
+        activeDraft: nextDraft,
+        customExercises: hydrateCustomExercises(
+          updatedCustom,
+          nextHistory,
+          curr.userProfile?.customSplit
+        ),
+      };
+    });
+  }, []);
+
+  /** Remove a custom exercise from the selectable library (historical logs are preserved). */
+  const deleteCustomExercise = useCallback((name) => {
+    setState((curr) => ({
+      ...curr,
+      customExercises: (curr.customExercises || []).filter(
+        (ex) => !sameExerciseName(ex.name, name)
+      ),
+    }));
+  }, []);
+
+  /**
+   * Consolidate or rename one or more exercise name variants across all workout history,
+   * active draft, custom split templates, and custom exercise library.
+   */
+  const renameExerciseInHistory = useCallback((sourceNames, targetName) => {
+    const cleanedTarget = cleanExerciseName(targetName);
+    if (!cleanedTarget) return;
+    const sources = Array.isArray(sourceNames) ? sourceNames : [sourceNames];
+    const sourceKeys = new Set(sources.map((n) => normalizeExerciseKey(n)).filter(Boolean));
+    if (sourceKeys.size === 0) return;
+
+    setState((curr) => {
+      const fullLib = [...EXERCISE_DATABASE, ...(curr.customExercises || [])];
+      const canonical = toCanonicalDisplayName(cleanedTarget, fullLib);
+      const matchesSource = (n) => sourceKeys.has(normalizeExerciseKey(n));
+
+      const nextHistory = curr.workoutHistory.map((sess) => ({
+        ...sess,
+        exercises: (sess.exercises || []).map((ex) =>
+          matchesSource(ex.name) ? { ...ex, name: canonical } : ex
+        ),
+      }));
+
+      const nextDraft = curr.activeDraft
+        ? {
+            ...curr.activeDraft,
+            exercises: curr.activeDraft.exercises.map((ex) =>
+              matchesSource(ex.name) ? { ...ex, name: canonical } : ex
+            ),
+          }
+        : null;
+
+      const nextCustomSplit = Array.isArray(curr.userProfile?.customSplit)
+        ? curr.userProfile.customSplit.map((day) => ({
+            ...day,
+            exercises: (day.exercises || []).map((ex) =>
+              matchesSource(ex.name) ? { ...ex, name: canonical } : ex
+            ),
+          }))
+        : curr.userProfile?.customSplit || null;
+
+      const remainingCustom = (curr.customExercises || []).filter(
+        (ex) => !matchesSource(ex.name) || sameExerciseName(ex.name, canonical)
+      );
+
+      return {
+        ...curr,
+        userProfile: {
+          ...curr.userProfile,
+          customSplit: nextCustomSplit,
+        },
+        workoutHistory: nextHistory,
+        activeDraft: nextDraft,
+        customExercises: hydrateCustomExercises(
+          remainingCustom,
+          nextHistory,
+          nextCustomSplit
+        ),
+      };
+    });
+  }, []);
+
   /** Select a popular preset split */
   const selectPresetSplit = useCallback((presetKey) => {
     if (!PRESET_SPLITS[presetKey]) return;
@@ -443,10 +733,15 @@ export function AppStateProvider({ children }) {
   }, [replaceState]);
 
   const activeSplit = getActiveSplit(state.userProfile);
+  const allExercises = useMemo(
+    () => [...EXERCISE_DATABASE, ...(state.customExercises || [])],
+    [state.customExercises]
+  );
 
   const value = {
     state,
     activeSplit,
+    allExercises,
     lastXpEvent,
     updateProfile,
     selectPresetSplit,
@@ -460,6 +755,11 @@ export function AppStateProvider({ children }) {
     markAttendance,
     unmarkAttendance,
     commitSession,
+    updateSession,
+    addCustomExercise,
+    updateCustomExercise,
+    deleteCustomExercise,
+    renameExerciseInHistory,
     replaceState,
     resetAll,
     loadDemo,

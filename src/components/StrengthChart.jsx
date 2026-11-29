@@ -11,6 +11,7 @@ import {
 } from 'recharts';
 import { CORE_LIFTS, LIFT_SHORT, LIFT_COLORS } from '../data/exercises.js';
 import { formatShort } from '../utils/dates.js';
+import { sameExerciseName } from '../utils/exerciseMatch.js';
 
 /** Line chart of the max working weight per session for the 3 core lifts. */
 export default function StrengthChart({ history, unit = 'kg' }) {
@@ -18,7 +19,7 @@ export default function StrengthChart({ history, unit = 'kg' }) {
     const byDate = {};
     for (const session of history) {
       for (const lift of CORE_LIFTS) {
-        const ex = session.exercises?.find((e) => e.name === lift);
+        const ex = session.exercises?.find((e) => sameExerciseName(e.name, lift));
         if (!ex?.sets?.length) continue;
         const max = Math.max(...ex.sets.map((s) => Number(s.weight) || 0));
         if (max <= 0) continue;

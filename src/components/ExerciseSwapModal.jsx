@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
-import { getBiDirectionalSwaps, EXERCISE_DATABASE, getExerciseDetails } from '../data/exercises.js';
+import { getBiDirectionalSwaps } from '../data/exercises.js';
 import { getGhost } from '../utils/ghost.js';
+import { sameExerciseName } from '../utils/exerciseMatch.js';
 import { useAppState } from '../context/AppStateContext.jsx';
 import ExerciseInfoModal from './ExerciseInfoModal.jsx';
 
@@ -8,7 +9,7 @@ import ExerciseInfoModal from './ExerciseInfoModal.jsx';
  * Exercise Swap Modal:
  * 1. Shows direct biomechanically equivalent swaps (symmetrical & bidirectional).
  * 2. Allows reverting to the original template exercise if it was previously swapped.
- * 3. Includes searchable full-library tab so user can switch to ANY exercise.
+ * 3. Includes searchable full-library tab (including user's custom exercises).
  * 4. Includes info (i) button to inspect form and focus before swapping.
  */
 export default function ExerciseSwapModal({
@@ -18,29 +19,31 @@ export default function ExerciseSwapModal({
   onClose,
   onSelect,
 }) {
-  const { state } = useAppState();
+  const { state, allExercises } = useAppState();
   const [activeTab, setActiveTab] = useState('alternatives'); // 'alternatives' | 'all'
   const [search, setSearch] = useState('');
   const [infoModalExercise, setInfoModalExercise] = useState(null);
 
   const directSwaps = useMemo(() => {
     if (!currentName) return [];
-    return getBiDirectionalSwaps(currentName);
-  }, [currentName]);
+    return getBiDirectionalSwaps(currentName, state.customExercises);
+  }, [currentName, state.customExercises]);
 
   const allFiltered = useMemo(() => {
-    if (!search.trim()) return EXERCISE_DATABASE.filter((e) => e.name !== currentName);
+    if (!search.trim()) {
+      return allExercises.filter((e) => !sameExerciseName(e.name, currentName));
+    }
     const q = search.toLowerCase();
-    return EXERCISE_DATABASE.filter(
-      (e) =>
-        e.name.toLowerCase().includes(q) ||
-        e.primaryMuscles.some((m) => m.toLowerCase().includes(q))
-    ).filter((e) => e.name !== currentName);
-  }, [search, currentName]);
+    return allExercises
+      .filter(
+        (e) =>
+          e.name.toLowerCase().includes(q) ||
+          (e.primaryMuscles || []).some((m) => m.toLowerCase().includes(q))
+      )
+      .filter((e) => !sameExerciseName(e.name, currentName));
+  }, [search, currentName, allExercises]);
 
   if (!open) return null;
-
-  const currentDetails = getExerciseDetails(currentName);
 
   return (
     <>
@@ -197,11 +200,18 @@ export default function ExerciseSwapModal({
                         className="min-w-0 flex-1 cursor-pointer pr-2"
                         onClick={() => onSelect(ex.name)}
                       >
-                        <p className="truncate text-xs font-bold text-slate-100">
-                          {ex.name}
-                        </p>
+                        <div className="flex items-center gap-1.5">
+                          <p className="truncate text-xs font-bold text-slate-100">
+                            {ex.name}
+                          </p>
+                          {ex.isCustom && (
+                            <span className="shrink-0 rounded bg-indigo-500/25 px-1.5 py-0.5 text-[9px] font-bold uppercase text-indigo-300">
+                              Custom
+                            </span>
+                          )}
+                        </div>
                         <p className="mt-0.5 text-[10px] text-slate-400">
-                          {ex.type} · {ex.equipment} · {ex.primaryMuscles.join(', ')}
+                          {ex.type} · {ex.equipment} · {(ex.primaryMuscles || []).join(', ')}
                           {ghost && ` · Last: ${ghost.isBodyweight ? 'BW' : `${ghost.weight}kg`}×${ghost.reps}`}
                         </p>
                       </div>

@@ -3,6 +3,7 @@ import { useAppState } from '../context/AppStateContext.jsx';
 import { PRESET_SPLITS } from '../data/exercises.js';
 import DataExportImport from './DataExportImport.jsx';
 import CustomSplitBuilderModal from './CustomSplitBuilderModal.jsx';
+import CustomExercisesModal from './CustomExercisesModal.jsx';
 import { usePwaInstall } from '../hooks/usePwaInstall.js';
 
 export default function SettingsView() {
@@ -28,6 +29,7 @@ export default function SettingsView() {
   const customSplit = state.userProfile?.customSplit;
 
   const [builderOpen, setBuilderOpen] = useState(false);
+  const [customExercisesOpen, setCustomExercisesOpen] = useState(false);
   const [showIosGuide, setShowIosGuide] = useState(false);
 
   return (
@@ -281,6 +283,26 @@ export default function SettingsView() {
         )}
       </section>
 
+      {/* Custom Exercises Library */}
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-slate-200">Custom Exercise Library</h2>
+            <p className="mt-0.5 text-xs text-slate-400">
+              {(state.customExercises || []).length} custom movement
+              {(state.customExercises || []).length === 1 ? '' : 's'} saved
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setCustomExercisesOpen(true)}
+            className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/25 active:scale-95"
+          >
+            Manage ({(state.customExercises || []).length})
+          </button>
+        </div>
+      </section>
+
       {/* Data Backup & Reset */}
       <DataExportImport />
 
@@ -290,6 +312,12 @@ export default function SettingsView() {
         initialSplit={customSplit}
         onClose={() => setBuilderOpen(false)}
         onSave={(customDays) => saveCustomSplit(customDays)}
+      />
+
+      {/* Custom Exercises Manager Modal */}
+      <CustomExercisesModal
+        open={customExercisesOpen}
+        onClose={() => setCustomExercisesOpen(false)}
       />
     </div>
   );

@@ -6,6 +6,8 @@ import {
   getEquipmentEmoji,
   getTypeEmoji,
 } from '../data/exercises.js';
+import { sameExerciseName } from '../utils/exerciseMatch.js';
+import { useAppState } from '../context/AppStateContext.jsx';
 import SetInput from './SetInput.jsx';
 import ExerciseInfoModal from './ExerciseInfoModal.jsx';
 
@@ -56,9 +58,11 @@ export default function ExerciseRow({
   onRemoveSet,
   onRemoveExercise,
   onSwap,
+  onFillGhost,
 }) {
+  const { state } = useAppState();
   const [infoOpen, setInfoOpen] = useState(false);
-  const details = getExerciseDetails(exercise.name);
+  const details = getExerciseDetails(exercise.name, state.customExercises);
   const range = parseRepsRange(exercise.targetReps);
   const filledSets = exercise.sets.filter((s) => (Number(s.reps) || 0) > 0);
   const targetHit =
@@ -67,7 +71,7 @@ export default function ExerciseRow({
     filledSets.length > 0 &&
     filledSets.every((s) => s.reps >= range.upper);
 
-  const isCore = CORE_LIFTS.includes(exercise.name);
+  const isCore = CORE_LIFTS.some((lift) => sameExerciseName(lift, exercise.name));
 
   return (
     <>
@@ -108,12 +112,24 @@ export default function ExerciseRow({
             </div>
 
             {ghost && (
-              <p className="mt-1.5 text-[11px] text-slate-500">
-                Ghost target:{' '}
-                <span className="font-semibold text-slate-300">
-                  {ghost.isBodyweight ? 'Bodyweight' : `${ghost.weight} ${unit}`} × {ghost.reps}
+              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                <span>
+                  Ghost target:{' '}
+                  <span className="font-semibold text-slate-300">
+                    {ghost.isBodyweight ? 'Bodyweight' : `${ghost.weight} ${unit}`} × {ghost.reps}
+                  </span>
                 </span>
-              </p>
+                {onFillGhost && (
+                  <button
+                    type="button"
+                    onClick={() => onFillGhost(ghost)}
+                    className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300 hover:bg-emerald-500/20 active:scale-95"
+                    title="Fill empty sets with Ghost target"
+                  >
+                    ↺ Fill Ghost
+                  </button>
+                )}
+              </div>
             )}
           </div>
 
