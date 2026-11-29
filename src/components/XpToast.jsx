@@ -22,18 +22,24 @@ export default function XpToast() {
           +{lastXpEvent.total} XP earned
         </p>
         <ul className="mt-1.5 space-y-1">
-          {lastXpEvent.lines.map((line, i) => (
-            <li
-              key={i}
-              className={
-                line.startsWith('Level up')
-                  ? 'text-xs font-black text-amber-300'
-                  : 'text-xs text-slate-300'
-              }
-            >
-              {line}
-            </li>
-          ))}
+          {lastXpEvent.lines.map((line, i) => {
+            const isPR = line.startsWith('🏆');
+            const isLevelUp = line.startsWith('Level up');
+            return (
+              <li
+                key={i}
+                className={
+                  isPR
+                    ? 'rounded-lg border border-amber-400/30 bg-amber-400/10 px-2 py-1 text-xs font-black text-amber-300'
+                    : isLevelUp
+                      ? 'text-xs font-black text-amber-300'
+                      : 'text-xs text-slate-300'
+                }
+              >
+                {line}
+              </li>
+            );
+          })}
         </ul>
       </div>
     </div>

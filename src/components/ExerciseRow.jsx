@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { parseRepsRange } from '../utils/xp.js';
 import {
   CORE_LIFTS,
@@ -7,6 +7,8 @@ import {
   getTypeEmoji,
 } from '../data/exercises.js';
 import { sameExerciseName } from '../utils/exerciseMatch.js';
+import { getOverloadSuggestion } from '../utils/ghost.js';
+import { evaluateSetPRs, getHistoricalExerciseBests } from '../utils/prUtils.js';
 import { useAppState } from '../context/AppStateContext.jsx';
 import SetInput from './SetInput.jsx';
 import ExerciseInfoModal from './ExerciseInfoModal.jsx';
@@ -52,6 +54,7 @@ function TrashIcon() {
 export default function ExerciseRow({
   exercise,
   ghost,
+  workoutHistory,
   unit = 'kg',
   onSetChange,
   onAddSet,
@@ -60,7 +63,7 @@ export default function ExerciseRow({
   onSwap,
   onFillGhost,
 }) {
-  const { state } = useAppState();
+  const { state, toggleFavoriteExercise } = useAppState();
   const [infoOpen, setInfoOpen] = useState(false);
   const details = getExerciseDetails(exercise.name, state.customExercises);
   const range = parseRepsRange(exercise.targetReps);
@@ -72,6 +75,30 @@ export default function ExerciseRow({
     filledSets.every((s) => s.reps >= range.upper);
 
   const isCore = CORE_LIFTS.some((lift) => sameExerciseName(lift, exercise.name));
+  const isFavorite = (state.userProfile?.favoriteExercises || []).some((fav) =>
+    sameExerciseName(fav, exercise.name)
+  );
+
+  const effectiveHistory = workoutHistory ?? state.workoutHistory;
+  const historicalBests = useMemo(
+    () => getHistoricalExerciseBests(exercise.name, effectiveHistory),
+    [exercise.name, effectiveHistory]
+  );
+  const livePR = useMemo(
+    () => evaluateSetPRs(exercise.sets, historicalBests),
+    [exercise.sets, historicalBests]
+  );
+  const overload = useMemo(
+    () => getOverloadSuggestion(ghost, unit),
+    [ghost, unit]
+  );
+
+  const handleToggleFavorite = () => {
+    const res = toggleFavoriteExercise(exercise.name);
+    if (!res.ok && res.reason) {
+      window.alert(res.reason);
+    }
+  };
 
   return (
     <>
@@ -82,6 +109,19 @@ export default function ExerciseRow({
               <h3 className="truncate text-sm font-extrabold text-slate-50">
                 {exercise.name}
               </h3>
+              <button
+                type="button"
+                onClick={handleToggleFavorite}
+                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-xs transition ${
+                  isFavorite
+                    ? 'border-amber-400/50 bg-amber-400/20 text-amber-300'
+                    : 'border-slate-700 bg-slate-800/80 text-slate-500 hover:text-amber-300'
+                }`}
+                aria-label={isFavorite ? `Unfavorite ${exercise.name}` : `Favorite ${exercise.name} on Home chart`}
+                title={isFavorite ? 'Pinned to Home chart' : 'Pin to Home chart'}
+              >
+                {isFavorite ? '★' : '☆'}
+              </button>
               <button
                 type="button"
                 onClick={() => setInfoOpen(true)}
@@ -131,6 +171,11 @@ export default function ExerciseRow({
                 )}
               </div>
             )}
+            {overload && (
+              <p className="mt-1 inline-block rounded-md border border-indigo-500/30 bg-indigo-500/15 px-2 py-0.5 text-[10px] font-bold text-indigo-200">
+                📈 {overload.message}
+              </p>
+            )}
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
@@ -156,6 +201,17 @@ export default function ExerciseRow({
             )}
           </div>
         </div>
+
+        {livePR.hasAnyPR && (
+          <div className="mt-2.5 flex items-center justify-between rounded-lg border border-amber-400/50 bg-amber-400/15 px-2.5 py-1.5">
+            <span className="text-[11px] font-black text-amber-300">
+              🏆 New PR!
+            </span>
+            <span className="text-[10px] font-bold text-amber-200">
+              {livePR.labels.join(' · ')}
+            </span>
+          </div>
+        )}
 
         {targetHit && (
           <p

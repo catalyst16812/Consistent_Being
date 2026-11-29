@@ -17,6 +17,7 @@ import {
   toCanonicalDisplayName,
 } from '../utils/exerciseMatch.js';
 import { sanitizeSessionExercises } from '../utils/sessionUtils.js';
+import { detectSessionPRs } from '../utils/prUtils.js';
 import {
   levelFromXp,
   xpToReachLevel,
@@ -38,6 +39,7 @@ export const DEFAULT_STATE = {
     goal: 'Consistent Strength Progression',
     activeSplitKey: 'preset-pplul',
     customSplit: null,
+    favoriteExercises: [...CORE_LIFTS],
   },
   workoutHistory: [],
   // Standalone and session cardio records (0 XP contribution)
@@ -164,6 +166,9 @@ function withDefaults(raw) {
       streakWeeks: Number(raw.userProfile?.streakWeeks) || 0,
       activeSplitKey: raw.userProfile?.activeSplitKey || 'preset-pplul',
       customSplit,
+      favoriteExercises: Array.isArray(raw.userProfile?.favoriteExercises)
+        ? raw.userProfile.favoriteExercises
+        : [...CORE_LIFTS],
     },
     workoutHistory,
     cardioHistory: Array.isArray(raw.cardioHistory) ? raw.cardioHistory : [],
@@ -414,6 +419,13 @@ export function AppStateProvider({ children }) {
         lines.push(`+20 XP · ${lift} — every set at ${range.upper}+ reps`);
       }
     }
+
+    const prLines = detectSessionPRs(
+      exercises,
+      s.workoutHistory,
+      s.userProfile?.unit || 'kg'
+    );
+    lines.push(...prLines);
 
     const session = {
       sessionId: String(Date.now()),
@@ -673,11 +685,22 @@ export function AppStateProvider({ children }) {
         (ex) => !matchesSource(ex.name) || sameExerciseName(ex.name, canonical)
       );
 
+      const nextFavorites = Array.isArray(curr.userProfile?.favoriteExercises)
+        ? Array.from(
+            new Map(
+              curr.userProfile.favoriteExercises
+                .map((fav) => (matchesSource(fav) ? canonical : fav))
+                .map((fav) => [normalizeExerciseKey(fav), fav])
+            ).values()
+          )
+        : [...CORE_LIFTS];
+
       return {
         ...curr,
         userProfile: {
           ...curr.userProfile,
           customSplit: nextCustomSplit,
+          favoriteExercises: nextFavorites,
         },
         workoutHistory: nextHistory,
         activeDraft: nextDraft,
@@ -688,6 +711,50 @@ export function AppStateProvider({ children }) {
         ),
       };
     });
+  }, []);
+
+  /** Toggle an exercise in the user's Home Page favorites chart list (max 6). */
+  const toggleFavoriteExercise = useCallback((exerciseName) => {
+    const cleaned = cleanExerciseName(exerciseName);
+    if (!cleaned) return { ok: false };
+
+    const s = stateRef.current;
+    const current = Array.isArray(s.userProfile?.favoriteExercises)
+      ? s.userProfile.favoriteExercises
+      : [...CORE_LIFTS];
+    const fullLib = [...EXERCISE_DATABASE, ...(s.customExercises || [])];
+    const canonical = toCanonicalDisplayName(cleaned, fullLib);
+    const exists = current.some((name) => sameExerciseName(name, canonical));
+
+    if (!exists && current.length >= 6) {
+      return { ok: false, reason: 'You can pin up to 6 favorite exercises on the Home chart.' };
+    }
+
+    const next = exists
+      ? current.filter((name) => !sameExerciseName(name, canonical))
+      : [...current, canonical];
+
+    setState((curr) => ({
+      ...curr,
+      userProfile: {
+        ...curr.userProfile,
+        favoriteExercises: next,
+      },
+    }));
+
+    return { ok: true, isFavorite: !exists };
+  }, []);
+
+  /** Replace the full favorite exercises list directly (e.g. Reset to Core 3). */
+  const setFavoriteExercises = useCallback((names) => {
+    if (!Array.isArray(names)) return;
+    setState((curr) => ({
+      ...curr,
+      userProfile: {
+        ...curr.userProfile,
+        favoriteExercises: names.slice(0, 6),
+      },
+    }));
   }, []);
 
   /** Select a popular preset split */
@@ -760,6 +827,8 @@ export function AppStateProvider({ children }) {
     updateCustomExercise,
     deleteCustomExercise,
     renameExerciseInHistory,
+    toggleFavoriteExercise,
+    setFavoriteExercises,
     replaceState,
     resetAll,
     loadDemo,

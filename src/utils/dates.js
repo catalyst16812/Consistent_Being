@@ -21,6 +21,21 @@ export function addDaysISO(iso, n) {
   return toISODate(d);
 }
 
+/** Compute inclusive cutoff ISO date for chart/insights range keys ('1M', '3M', '6M', 'ALL'). */
+export function getRangeCutoffISO(rangeKey, referenceISO = todayISO()) {
+  switch (rangeKey) {
+    case '1M':
+      return addDaysISO(referenceISO, -30);
+    case '3M':
+      return addDaysISO(referenceISO, -90);
+    case '6M':
+      return addDaysISO(referenceISO, -180);
+    case 'ALL':
+    default:
+      return null;
+  }
+}
+
 /** Monday of the ISO week containing the given date. */
 export function weekStartISO(iso) {
   const d = parseISO(iso);

@@ -134,7 +134,8 @@ export default function SessionExerciseEditor({
             key={`${ex.name}-${i}`}
             exercise={ex}
             unit={unit}
-            ghost={getGhost(ex.name, workoutHistory)}
+            workoutHistory={workoutHistory}
+            ghost={getGhost(ex.name, workoutHistory, ex.targetReps)}
             onSetChange={(setNumber, field, value) =>
               handleSetChange(i, setNumber, field, value)
             }
