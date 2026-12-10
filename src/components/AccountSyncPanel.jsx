@@ -2,11 +2,8 @@ import React, { useState } from 'react';
 import { useAppState } from '../context/AppStateContext.jsx';
 import {
   formatAuthError,
-  resetPassword,
-  signInWithEmail,
   signInWithGoogle,
   signOutAccount,
-  signUpWithEmail,
 } from '../services/authService.js';
 
 function StatusBadge({ isOnline, syncStatus }) {
@@ -54,10 +51,6 @@ export default function AccountSyncPanel() {
     syncWithCloud,
   } = useAppState();
 
-  const [mode, setMode] = useState('signin'); // 'signin' | 'signup'
-  const [displayName, setDisplayName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState(null); // { tone: 'ok' | 'err', text }
 
@@ -73,48 +66,6 @@ export default function AccountSyncPanel() {
     setFeedback(null);
     try {
       await signInWithGoogle();
-    } catch (err) {
-      setFeedback({ tone: 'err', text: formatAuthError(err) });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleEmailSubmit = async (e) => {
-    e.preventDefault();
-    if (!isOnline) {
-      setFeedback({
-        tone: 'err',
-        text: 'Connect to the internet to sign in. Offline tracking works without signing in.',
-      });
-      return;
-    }
-    setBusy(true);
-    setFeedback(null);
-    try {
-      if (mode === 'signup') {
-        await signUpWithEmail(email, password, displayName);
-      } else {
-        await signInWithEmail(email, password);
-      }
-      setPassword('');
-    } catch (err) {
-      setFeedback({ tone: 'err', text: formatAuthError(err) });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleForgotPassword = async () => {
-    if (!email.trim()) {
-      setFeedback({ tone: 'err', text: 'Enter your email address first to reset your password.' });
-      return;
-    }
-    setBusy(true);
-    setFeedback(null);
-    try {
-      await resetPassword(email);
-      setFeedback({ tone: 'ok', text: 'Password reset email sent. Check your inbox.' });
     } catch (err) {
       setFeedback({ tone: 'err', text: formatAuthError(err) });
     } finally {
@@ -236,7 +187,7 @@ export default function AccountSyncPanel() {
           )}
         </div>
       ) : (
-        <div className="mt-3 space-y-3">
+        <div className="mt-3">
           <button
             type="button"
             disabled={busy || !isOnline}
@@ -246,75 +197,6 @@ export default function AccountSyncPanel() {
             <span>G</span>
             <span>{busy ? 'Connecting…' : 'Continue with Google'}</span>
           </button>
-
-          <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-slate-500">
-            <span className="h-px flex-1 bg-slate-800" />
-            <span>or use email</span>
-            <span className="h-px flex-1 bg-slate-800" />
-          </div>
-
-          <form onSubmit={handleEmailSubmit} className="space-y-2">
-            {mode === 'signup' && (
-              <input
-                type="text"
-                placeholder="Display name (e.g. Nikhil)"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
-                required
-              />
-            )}
-            <input
-              type="email"
-              placeholder="Email address"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
-              required
-            />
-            <input
-              type="password"
-              placeholder="Password (min 6 chars)"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
-              required
-              minLength={6}
-            />
-
-            <button
-              type="submit"
-              disabled={busy || !isOnline}
-              className="w-full rounded-xl bg-emerald-500 py-2.5 text-xs font-black text-slate-950 hover:bg-emerald-400 disabled:opacity-40 active:scale-[0.99]"
-            >
-              {mode === 'signup' ? 'Create Account & Sync' : 'Sign In'}
-            </button>
-          </form>
-
-          <div className="flex items-center justify-between text-[11px]">
-            <button
-              type="button"
-              onClick={() => {
-                setMode(mode === 'signin' ? 'signup' : 'signin');
-                setFeedback(null);
-              }}
-              className="font-semibold text-emerald-300 hover:underline"
-            >
-              {mode === 'signin'
-                ? 'Need an account? Sign up'
-                : 'Already have an account? Sign in'}
-            </button>
-            {mode === 'signin' && (
-              <button
-                type="button"
-                disabled={busy || !isOnline}
-                onClick={handleForgotPassword}
-                className="text-slate-400 hover:text-slate-200 disabled:opacity-40"
-              >
-                Forgot password?
-              </button>
-            )}
-          </div>
         </div>
       )}
 
