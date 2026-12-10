@@ -5,6 +5,7 @@ import { formatLong } from '../utils/dates.js';
 import {
   confirmWeightTypoWarnings,
   findWeightTypoWarnings,
+  makeExerciseUid,
 } from '../utils/sessionUtils.js';
 import SessionExerciseEditor from './SessionExerciseEditor.jsx';
 
@@ -28,6 +29,7 @@ export default function EditSessionView() {
   const [exercises, setExercises] = useState(() =>
     originalSession
       ? originalSession.exercises.map((ex) => ({
+          _uid: makeExerciseUid(),
           name: ex.name,
           originalName: ex.name,
           targetReps: ex.targetReps || '8-12',

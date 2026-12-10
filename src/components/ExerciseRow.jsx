@@ -13,6 +13,24 @@ import { useAppState } from '../context/AppStateContext.jsx';
 import SetInput from './SetInput.jsx';
 import ExerciseInfoModal from './ExerciseInfoModal.jsx';
 
+function GripIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      className="h-4 w-4"
+      aria-hidden="true"
+    >
+      <circle cx="9" cy="6" r="1.5" />
+      <circle cx="15" cy="6" r="1.5" />
+      <circle cx="9" cy="12" r="1.5" />
+      <circle cx="15" cy="12" r="1.5" />
+      <circle cx="9" cy="18" r="1.5" />
+      <circle cx="15" cy="18" r="1.5" />
+    </svg>
+  );
+}
+
 function SwapIcon() {
   return (
     <svg
@@ -62,6 +80,11 @@ export default function ExerciseRow({
   onRemoveExercise,
   onSwap,
   onFillGhost,
+  cardRef,
+  dragHandleProps,
+  isDragging = false,
+  isDropTarget = false,
+  dragOffsetY = 0,
 }) {
   const { state, toggleFavoriteExercise } = useAppState();
   const [infoOpen, setInfoOpen] = useState(false);
@@ -102,10 +125,39 @@ export default function ExerciseRow({
 
   return (
     <>
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+      <section
+        ref={cardRef}
+        style={
+          isDragging
+            ? {
+                transform: `translateY(${dragOffsetY}px)`,
+                zIndex: 25,
+                position: 'relative',
+              }
+            : undefined
+        }
+        className={`rounded-2xl border p-4 transition-shadow ${
+          isDragging
+            ? 'border-emerald-400 bg-slate-900 shadow-2xl shadow-emerald-500/20 ring-2 ring-emerald-400/50 scale-[1.01]'
+            : isDropTarget
+              ? 'border-emerald-400/80 bg-slate-900/90 ring-2 ring-emerald-400/60'
+              : 'border-slate-800 bg-slate-900/70'
+        }`}
+      >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
+              {dragHandleProps && (
+                <button
+                  type="button"
+                  {...dragHandleProps}
+                  className="-ml-1 flex h-6 w-5 shrink-0 cursor-grab items-center justify-center rounded-md text-slate-500 hover:bg-slate-800 hover:text-slate-200 active:cursor-grabbing touch-none select-none"
+                  aria-label={`Drag to reorder ${exercise.name}`}
+                  title="Drag to reorder"
+                >
+                  <GripIcon />
+                </button>
+              )}
               <h3 className="truncate text-sm font-extrabold text-slate-50">
                 {exercise.name}
               </h3>

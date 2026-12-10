@@ -1,10 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAppState } from '../context/AppStateContext.jsx';
-import { formatLong } from '../utils/dates.js';
+import { formatLong, formatShort } from '../utils/dates.js';
 import {
   confirmWeightTypoWarnings,
+  findPreviousSplitSession,
   findWeightTypoWarnings,
+  mergePreviousWorkoutIntoDraft,
 } from '../utils/sessionUtils.js';
 import RestTimer from './RestTimer.jsx';
 import SessionExerciseEditor from './SessionExerciseEditor.jsx';
@@ -21,8 +23,19 @@ export default function ActiveWorkoutView() {
   const currentSplitDay = activeSplit?.find((s) => s.key === splitKey) || activeSplit?.[0];
 
   const [savedFlash, setSavedFlash] = useState(false);
+  const [copiedFeedback, setCopiedFeedback] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const firstRender = useRef(true);
+
+  const previousSplitSession = useMemo(
+    () =>
+      findPreviousSplitSession(
+        state.workoutHistory,
+        draft?.splitDay || currentSplitDay?.label || '',
+        draft?.splitKey || currentSplitDay?.key || ''
+      ),
+    [state.workoutHistory, draft?.splitDay, draft?.splitKey, currentSplitDay]
+  );
 
   // If no in-progress session exists, start one from the template
   useEffect(() => {
@@ -125,6 +138,16 @@ export default function ActiveWorkoutView() {
     }
   };
 
+  const handleCopyPreviousWorkout = () => {
+    if (!previousSplitSession) return;
+    updateDraft((d) => ({
+      ...d,
+      exercises: mergePreviousWorkoutIntoDraft(d.exercises, previousSplitSession),
+    }));
+    setCopiedFeedback(true);
+    setTimeout(() => setCopiedFeedback(false), 2500);
+  };
+
   return (
     <div className="space-y-4 px-4 pt-3">
       <header className="sticky top-0 z-30 -mx-4 border-b border-slate-800 bg-slate-950/95 px-4 py-3 backdrop-blur">
@@ -164,6 +187,26 @@ export default function ActiveWorkoutView() {
       </header>
 
       <RestTimer />
+
+      {previousSplitSession && (
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-slate-800 bg-slate-900/70 px-3.5 py-2.5">
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-slate-200">
+              {copiedFeedback ? 'Copied previous lineup ✓' : 'Copy Previous Split Workout'}
+            </p>
+            <p className="truncate text-[10px] text-slate-400">
+              Last {previousSplitSession.splitDay} ({formatShort(previousSplitSession.date)}) · keeps filled sets intact
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleCopyPreviousWorkout}
+            className="shrink-0 rounded-xl border border-indigo-500/40 bg-indigo-500/15 px-3 py-1.5 text-xs font-bold text-indigo-300 hover:bg-indigo-500/25 active:scale-95"
+          >
+            ↺ Copy Previous
+          </button>
+        </div>
+      )}
 
       <SessionExerciseEditor
         exercises={draft.exercises}

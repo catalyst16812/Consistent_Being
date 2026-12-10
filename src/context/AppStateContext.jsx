@@ -16,7 +16,10 @@ import {
   sameExerciseName,
   toCanonicalDisplayName,
 } from '../utils/exerciseMatch.js';
-import { sanitizeSessionExercises } from '../utils/sessionUtils.js';
+import {
+  makeExerciseUid,
+  sanitizeSessionExercises,
+} from '../utils/sessionUtils.js';
 import { detectSessionPRs } from '../utils/prUtils.js';
 import {
   levelFromXp,
@@ -189,6 +192,7 @@ function buildDraft(split, date) {
     splitDay: split.label,
     cardio: null, // Optional in-workout cardio finisher
     exercises: split.exercises.map((ex) => ({
+      _uid: makeExerciseUid(),
       name: ex.name,
       originalName: ex.name,
       targetReps: ex.targetReps,
@@ -430,6 +434,7 @@ export function AppStateProvider({ children }) {
     const session = {
       sessionId: String(Date.now()),
       date,
+      splitKey: draft.splitKey,
       splitDay: draft.splitDay,
       exercises,
       cardio: draft.cardio || null,
