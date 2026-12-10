@@ -1,10 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
 
-const PRESETS = [
-  { label: '60s', seconds: 60 },
-  { label: '90s', seconds: 90 },
-  { label: '3m', seconds: 180 },
-];
+const DEFAULT_SECONDS = 90;
+const STEP_SECONDS = 30;
+const STORAGE_KEY = 'cb_rest_seconds';
+
+function loadSavedDuration() {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (raw === null) return DEFAULT_SECONDS;
+    const num = Number(raw);
+    return Number.isFinite(num) && num >= 0 ? num : DEFAULT_SECONDS;
+  } catch {
+    return DEFAULT_SECONDS;
+  }
+}
 
 function vibrate(pattern) {
   try {
@@ -32,11 +41,12 @@ function beep(ctx) {
 }
 
 /**
- * Actionable rest countdown (60s / 90s / 3m) with visual pulse + haptic
- * (and audio) feedback on completion.
+ * Adjustable rest countdown with -/+ 30s stepper buttons (clamped at 0)
+ * and a tap-to-start timer readout with visual, haptic, and audio feedback.
  */
 export default function RestTimer() {
-  const [running, setRunning] = useState(null); // { endAt, total, label }
+  const [duration, setDuration] = useState(loadSavedDuration);
+  const [running, setRunning] = useState(null); // { endAt, total }
   const [remaining, setRemaining] = useState(0);
   const [flash, setFlash] = useState(false);
   const audioRef = useRef(null);
@@ -66,7 +76,33 @@ export default function RestTimer() {
 
   useEffect(() => () => clearTimeout(flashTimer.current), []);
 
-  const start = (preset) => {
+  const adjustDuration = (delta) => {
+    if (running) {
+      const nextEndAt = running.endAt + delta * 1000;
+      const nextRemaining = Math.max(0, Math.ceil((nextEndAt - Date.now()) / 1000));
+      if (nextRemaining <= 0) {
+        setRunning(null);
+        setRemaining(0);
+      } else {
+        setRunning({ endAt: nextEndAt, total: Math.max(running.total, nextRemaining) });
+        setRemaining(nextRemaining);
+      }
+      return;
+    }
+
+    setDuration((prev) => {
+      const next = Math.max(0, prev + delta);
+      try {
+        window.localStorage.setItem(STORAGE_KEY, String(next));
+      } catch {
+        /* no-op */
+      }
+      return next;
+    });
+  };
+
+  const start = () => {
+    if (running || duration <= 0) return;
     try {
       if (!audioRef.current) {
         const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -78,12 +114,12 @@ export default function RestTimer() {
     } catch {
       /* no audio */
     }
+    setFlash(false);
     setRunning({
-      endAt: Date.now() + preset.seconds * 1000,
-      total: preset.seconds,
-      label: preset.label,
+      endAt: Date.now() + duration * 1000,
+      total: duration,
     });
-    setRemaining(preset.seconds);
+    setRemaining(duration);
   };
 
   const cancel = () => {
@@ -91,8 +127,9 @@ export default function RestTimer() {
     setRemaining(0);
   };
 
-  const mm = Math.floor(remaining / 60);
-  const ss = String(remaining % 60).padStart(2, '0');
+  const displayedSeconds = running ? remaining : duration;
+  const mm = Math.floor(displayedSeconds / 60);
+  const ss = String(displayedSeconds % 60).padStart(2, '0');
 
   return (
     <section
@@ -117,37 +154,66 @@ export default function RestTimer() {
           <button
             type="button"
             onClick={cancel}
-            className="text-xs font-semibold text-slate-500 active:text-rose-400"
+            className="text-xs font-semibold text-slate-400 hover:text-rose-300 active:text-rose-400"
           >
             Cancel
           </button>
         )}
       </div>
 
-      {running ? (
-        <div className="mt-2 flex items-center justify-center">
-          <span className="text-4xl font-black tabular-nums text-amber-300">
+      <div className="mt-2 grid grid-cols-[4.5rem_1fr_4.5rem] items-center gap-2">
+        <button
+          type="button"
+          disabled={displayedSeconds <= 0}
+          onClick={() => adjustDuration(-STEP_SECONDS)}
+          aria-label="Decrease rest timer by 30 seconds"
+          className="flex h-12 flex-col items-center justify-center rounded-xl border border-slate-700 bg-slate-800/80 text-slate-200 transition hover:bg-slate-700 disabled:opacity-35 active:scale-95"
+        >
+          <span className="text-base font-black leading-none">−</span>
+          <span className="mt-0.5 text-[10px] font-bold text-slate-400">30s</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={Boolean(running) || duration <= 0}
+          onClick={start}
+          aria-label={running ? 'Rest timer running' : `Start ${mm}:${ss} rest timer`}
+          className={`flex h-12 flex-col items-center justify-center rounded-xl border transition ${
+            running
+              ? 'border-amber-400/40 bg-amber-400/10 cursor-default'
+              : duration <= 0
+                ? 'border-slate-800 bg-slate-900/50 opacity-50 cursor-not-allowed'
+                : flash
+                  ? 'border-emerald-400/50 bg-emerald-500/20 active:scale-[0.98]'
+                  : 'border-slate-700 bg-slate-800/90 hover:border-emerald-500/50 hover:bg-slate-800 active:scale-[0.98]'
+          }`}
+        >
+          <span
+            className={`text-2xl font-black tabular-nums leading-none ${
+              running
+                ? 'text-amber-300'
+                : flash
+                  ? 'text-emerald-300'
+                  : 'text-slate-50'
+            }`}
+          >
             {mm}:{ss}
           </span>
-        </div>
-      ) : (
-        <div className="mt-2 grid grid-cols-3 gap-2">
-          {PRESETS.map((p) => (
-            <button
-              key={p.label}
-              type="button"
-              onClick={() => start(p)}
-              className={`rounded-xl py-2.5 text-sm font-black transition ${
-                flash
-                  ? 'bg-emerald-500/20 text-emerald-300'
-                  : 'bg-slate-800 text-slate-200 active:bg-slate-700'
-              }`}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-      )}
+          <span className="mt-0.5 text-[10px] font-semibold text-slate-400">
+            {running ? 'Running' : duration > 0 ? 'Tap timer to start' : 'Add time (+30s)'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => adjustDuration(STEP_SECONDS)}
+          aria-label="Increase rest timer by 30 seconds"
+          className="flex h-12 flex-col items-center justify-center rounded-xl border border-slate-700 bg-slate-800/80 text-slate-200 transition hover:bg-slate-700 active:scale-95"
+        >
+          <span className="text-base font-black leading-none">+</span>
+          <span className="mt-0.5 text-[10px] font-bold text-slate-400">30s</span>
+        </button>
+      </div>
     </section>
   );
 }
