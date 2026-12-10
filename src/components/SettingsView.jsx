@@ -4,6 +4,7 @@ import { PRESET_SPLITS } from '../data/exercises.js';
 import DataExportImport from './DataExportImport.jsx';
 import CustomSplitBuilderModal from './CustomSplitBuilderModal.jsx';
 import CustomExercisesModal from './CustomExercisesModal.jsx';
+import AccountSyncPanel from './AccountSyncPanel.jsx';
 import { usePwaInstall } from '../hooks/usePwaInstall.js';
 
 export default function SettingsView() {
@@ -36,8 +37,11 @@ export default function SettingsView() {
     <div className="space-y-4 px-4 pt-5 pb-8">
       <header>
         <h1 className="text-2xl font-black text-slate-50">Settings</h1>
-        <p className="mt-0.5 text-xs text-slate-400">Preferences, routine &amp; data backup</p>
+        <p className="mt-0.5 text-xs text-slate-400">Account, routine &amp; data backup</p>
       </header>
+
+      {/* Account & Offline-First Cloud Sync */}
+      <AccountSyncPanel />
 
       {/* Training Routine & Split Selection */}
       <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">

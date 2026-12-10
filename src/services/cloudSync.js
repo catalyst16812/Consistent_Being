@@ -1,0 +1,251 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  setDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import { firebaseDb } from './firebase.js';
+import { chunkArray } from '../utils/syncMerge.js';
+
+function cleanFirestoreObject(obj) {
+  return JSON.parse(JSON.stringify(obj));
+}
+
+function buildPublicProfilePayload(uid, user, appState) {
+  const profile = appState?.userProfile || {};
+  return cleanFirestoreObject({
+    uid,
+    displayName: user?.displayName || user?.email?.split('@')[0] || 'Lifter',
+    photoURL: user?.photoURL || null,
+    currentLevel: Number(profile.currentLevel) || 1,
+    currentXP: Number(profile.currentXP) || 0,
+    streakWeeks: Number(profile.streakWeeks) || 0,
+    workoutCount: (appState?.workoutHistory || []).length,
+    updatedAt: Date.now(),
+  });
+}
+
+function buildUserDocPayload(uid, appState) {
+  return cleanFirestoreObject({
+    uid,
+    userProfile: appState?.userProfile || {},
+    completedSplitWeeks: appState?.completedSplitWeeks || [],
+    customExercises: appState?.customExercises || [],
+    schemaVersion: 1,
+    updatedAt: Date.now(),
+  });
+}
+
+/** Pull user's private profile, settings, workouts, cardio, weight, and attendance from Firestore. */
+export async function pullCloudState(uid) {
+  if (!firebaseDb || !uid) return null;
+
+  const userRef = doc(firebaseDb, 'users', uid);
+  const [userSnap, workoutSnap, cardioSnap, weightSnap, attendanceSnap] =
+    await Promise.all([
+      getDoc(userRef),
+      getDocs(query(collection(firebaseDb, 'workouts'), where('uid', '==', uid))),
+      getDocs(query(collection(firebaseDb, 'cardioLogs'), where('uid', '==', uid))),
+      getDocs(query(collection(firebaseDb, 'weightLogs'), where('uid', '==', uid))),
+      getDocs(query(collection(firebaseDb, 'attendanceLogs'), where('uid', '==', uid))),
+    ]);
+
+  const userDoc = userSnap.exists() ? userSnap.data() : {};
+
+  return {
+    exists:
+      userSnap.exists() ||
+      !workoutSnap.empty ||
+      !cardioSnap.empty ||
+      !weightSnap.empty ||
+      !attendanceSnap.empty,
+    userProfile: userDoc.userProfile || null,
+    completedSplitWeeks: userDoc.completedSplitWeeks || [],
+    customExercises: userDoc.customExercises || [],
+    workoutHistory: workoutSnap.docs.map((d) => {
+      const { uid: _u, updatedAt: _t, ...rest } = d.data();
+      return { ...rest, updatedAt: d.data().updatedAt || 0 };
+    }),
+    cardioHistory: cardioSnap.docs.map((d) => {
+      const { uid: _u, updatedAt: _t, ...rest } = d.data();
+      return { ...rest, updatedAt: d.data().updatedAt || 0 };
+    }),
+    weightHistory: weightSnap.docs.map((d) => {
+      const { uid: _u, updatedAt: _t, ...rest } = d.data();
+      return { ...rest, updatedAt: d.data().updatedAt || 0 };
+    }),
+    attendanceHistory: attendanceSnap.docs.map((d) => {
+      const { uid: _u, updatedAt: _t, ...rest } = d.data();
+      return { ...rest, updatedAt: d.data().updatedAt || 0 };
+    }),
+  };
+}
+
+/** Batch-upload full app state (used for initial local migration or full cloud sync). */
+export async function pushFullStateToCloud(uid, user, appState) {
+  if (!firebaseDb || !uid || !appState) return;
+
+  const ops = [];
+  const now = Date.now();
+
+  ops.push({
+    ref: doc(firebaseDb, 'users', uid),
+    data: buildUserDocPayload(uid, appState),
+  });
+  ops.push({
+    ref: doc(firebaseDb, 'publicProfiles', uid),
+    data: buildPublicProfilePayload(uid, user, appState),
+  });
+
+  for (const sess of appState.workoutHistory || []) {
+    if (!sess?.sessionId) continue;
+    ops.push({
+      ref: doc(firebaseDb, 'workouts', `${uid}_${sess.sessionId}`),
+      data: cleanFirestoreObject({ ...sess, uid, updatedAt: sess.updatedAt || now }),
+    });
+  }
+
+  for (const cardio of appState.cardioHistory || []) {
+    if (!cardio?.id) continue;
+    ops.push({
+      ref: doc(firebaseDb, 'cardioLogs', `${uid}_${cardio.id}`),
+      data: cleanFirestoreObject({ ...cardio, uid, updatedAt: cardio.updatedAt || now }),
+    });
+  }
+
+  for (const bw of appState.weightHistory || []) {
+    if (!bw?.date) continue;
+    ops.push({
+      ref: doc(firebaseDb, 'weightLogs', `${uid}_${bw.date}`),
+      data: cleanFirestoreObject({ ...bw, uid, updatedAt: bw.updatedAt || now }),
+    });
+  }
+
+  for (const att of appState.attendanceHistory || []) {
+    if (!att?.date) continue;
+    ops.push({
+      ref: doc(firebaseDb, 'attendanceLogs', `${uid}_${att.date}`),
+      data: cleanFirestoreObject({ ...att, uid, updatedAt: att.updatedAt || now }),
+    });
+  }
+
+  for (const chunk of chunkArray(ops, 400)) {
+    const batch = writeBatch(firebaseDb);
+    for (const item of chunk) {
+      batch.set(item.ref, item.data, { merge: true });
+    }
+    await batch.commit();
+  }
+}
+
+/** Sync profile, custom splits, custom exercises, and public profile card. */
+export async function syncProfileToCloud(uid, user, appState) {
+  if (!firebaseDb || !uid || !appState) return;
+  const batch = writeBatch(firebaseDb);
+  batch.set(doc(firebaseDb, 'users', uid), buildUserDocPayload(uid, appState), {
+    merge: true,
+  });
+  batch.set(
+    doc(firebaseDb, 'publicProfiles', uid),
+    buildPublicProfilePayload(uid, user, appState),
+    { merge: true }
+  );
+  await batch.commit();
+}
+
+/** Sync a single workout session (and optional linked cardio) + updated profile/XP. */
+export async function syncWorkoutToCloud(uid, user, appState, session, linkedCardio = null, removedCardioId = null) {
+  if (!firebaseDb || !uid || !session?.sessionId) return;
+  const batch = writeBatch(firebaseDb);
+
+  batch.set(
+    doc(firebaseDb, 'workouts', `${uid}_${session.sessionId}`),
+    cleanFirestoreObject({ ...session, uid, updatedAt: Date.now() }),
+    { merge: true }
+  );
+
+  if (linkedCardio?.id) {
+    batch.set(
+      doc(firebaseDb, 'cardioLogs', `${uid}_${linkedCardio.id}`),
+      cleanFirestoreObject({ ...linkedCardio, uid, updatedAt: Date.now() }),
+      { merge: true }
+    );
+  }
+
+  if (removedCardioId) {
+    batch.delete(doc(firebaseDb, 'cardioLogs', `${uid}_${removedCardioId}`));
+  }
+
+  batch.set(doc(firebaseDb, 'users', uid), buildUserDocPayload(uid, appState), {
+    merge: true,
+  });
+  batch.set(
+    doc(firebaseDb, 'publicProfiles', uid),
+    buildPublicProfilePayload(uid, user, appState),
+    { merge: true }
+  );
+
+  await batch.commit();
+}
+
+export async function syncCardioEntryToCloud(uid, entry) {
+  if (!firebaseDb || !uid || !entry?.id) return;
+  await setDoc(
+    doc(firebaseDb, 'cardioLogs', `${uid}_${entry.id}`),
+    cleanFirestoreObject({ ...entry, uid, updatedAt: Date.now() }),
+    { merge: true }
+  );
+}
+
+export async function syncWeightEntryToCloud(uid, user, appState, entry) {
+  if (!firebaseDb || !uid || !entry?.date) return;
+  const batch = writeBatch(firebaseDb);
+  batch.set(
+    doc(firebaseDb, 'weightLogs', `${uid}_${entry.date}`),
+    cleanFirestoreObject({ ...entry, uid, updatedAt: Date.now() }),
+    { merge: true }
+  );
+  batch.set(doc(firebaseDb, 'users', uid), buildUserDocPayload(uid, appState), {
+    merge: true,
+  });
+  await batch.commit();
+}
+
+export async function deleteWeightEntryFromCloud(uid, user, appState, entry) {
+  if (!firebaseDb || !uid || !entry?.date) return;
+  const batch = writeBatch(firebaseDb);
+  batch.delete(doc(firebaseDb, 'weightLogs', `${uid}_${entry.date}`));
+  batch.set(doc(firebaseDb, 'users', uid), buildUserDocPayload(uid, appState), {
+    merge: true,
+  });
+  await batch.commit();
+}
+
+export async function syncAttendanceToCloud(uid, user, appState, entry) {
+  if (!firebaseDb || !uid || !entry?.date) return;
+  const batch = writeBatch(firebaseDb);
+  batch.set(
+    doc(firebaseDb, 'attendanceLogs', `${uid}_${entry.date}`),
+    cleanFirestoreObject({ ...entry, uid, updatedAt: Date.now() }),
+    { merge: true }
+  );
+  batch.set(doc(firebaseDb, 'users', uid), buildUserDocPayload(uid, appState), {
+    merge: true,
+  });
+  batch.set(
+    doc(firebaseDb, 'publicProfiles', uid),
+    buildPublicProfilePayload(uid, user, appState),
+    { merge: true }
+  );
+  await batch.commit();
+}
+
+export async function deleteAttendanceFromCloud(uid, date) {
+  if (!firebaseDb || !uid || !date) return;
+  await deleteDoc(doc(firebaseDb, 'attendanceLogs', `${uid}_${date}`));
+}

@@ -9,6 +9,7 @@ import SettingsView from './components/SettingsView.jsx';
 import HistoryInsightsView from './components/HistoryInsightsView.jsx';
 import CalendarView from './components/CalendarView.jsx';
 import InstallPwaPrompt from './components/InstallPwaPrompt.jsx';
+import MigrationModal from './components/MigrationModal.jsx';
 import XpToast from './components/XpToast.jsx';
 
 export default function App() {
@@ -28,6 +29,7 @@ export default function App() {
         </Routes>
       </main>
       <InstallPwaPrompt />
+      <MigrationModal />
       <Navigation />
       <XpToast />
     </div>
