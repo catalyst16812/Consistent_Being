@@ -27,6 +27,7 @@ export default function CalendarView() {
   const today = todayISO();
   const [viewDate, setViewDate] = useState(() => new Date());
   const [selectedDate, setSelectedDate] = useState(() => today);
+  const [rangeMonths, setRangeMonths] = useState(1); // 1 | 3 | 6 | 12
 
   const year = viewDate.getFullYear();
   const month = viewDate.getMonth(); // 0-indexed
@@ -124,17 +125,70 @@ export default function CalendarView() {
     return days;
   }, [year, month, today, workoutMap, attendanceMap, cardioMap, weightMap]);
 
-  // Consistency & Patterns Analytics for this month
+  // Generate multi-month data for 3M / 6M / 12M views (including viewDate's month)
+  const multiMonthBlocks = useMemo(() => {
+    if (rangeMonths <= 1) return [];
+    const blocks = [];
+    for (let offset = rangeMonths - 1; offset >= 0; offset -= 1) {
+      const d = new Date(year, month - offset, 1);
+      const mYear = d.getFullYear();
+      const mIndex = d.getMonth();
+      const daysInM = new Date(mYear, mIndex + 1, 0).getDate();
+      const firstIdx = (new Date(mYear, mIndex, 1).getDay() + 6) % 7;
+      const cells = [];
+      for (let e = 0; e < firstIdx; e += 1) {
+        cells.push({ empty: true, key: `e-${mYear}-${mIndex}-${e}` });
+      }
+      let activeDays = 0;
+      let totalWorkouts = 0;
+      for (let dayNum = 1; dayNum <= daysInM; dayNum += 1) {
+        const dateStr = `${mYear}-${String(mIndex + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+        const workouts = workoutMap.get(dateStr) || [];
+        const attendance = attendanceMap.get(dateStr) || null;
+        const cardios = cardioMap.get(dateStr) || [];
+        const isActive = workouts.length > 0 || Boolean(attendance) || cardios.length > 0;
+        if (isActive) activeDays += 1;
+        totalWorkouts += workouts.length;
+        cells.push({
+          empty: false,
+          key: dateStr,
+          dayNumber: dayNum,
+          date: dateStr,
+          hasWorkout: workouts.length > 0,
+          hasAttendance: Boolean(attendance),
+          hasCardio: cardios.length > 0,
+          isActive,
+          isToday: dateStr === today,
+          isFuture: dateStr > today,
+        });
+      }
+      blocks.push({
+        key: `${mYear}-${mIndex}`,
+        year: mYear,
+        month: mIndex,
+        label: `${MONTH_NAMES[mIndex].slice(0, 3)} ${mYear}`,
+        daysInMonth: daysInM,
+        activeDays,
+        totalWorkouts,
+        cells,
+      });
+    }
+    return blocks;
+  }, [rangeMonths, year, month, today, workoutMap, attendanceMap, cardioMap]);
+
+  // Consistency & Patterns Analytics for selected 1M / 3M / 6M / 12M window
   const monthAnalytics = useMemo(() => {
-    const realDays = calendarDays.filter((d) => !d.empty);
+    const realDays =
+      rangeMonths === 1
+        ? calendarDays.filter((d) => !d.empty)
+        : multiMonthBlocks.flatMap((b) => b.cells.filter((d) => !d.empty));
     const pastOrTodayDays = realDays.filter((d) => !d.isFuture);
     const activeDaysCount = realDays.filter((d) => d.isActive).length;
 
-    // Estimate monthly target days based on active split
+    // Estimate target days based on active split across selected window
     const splitLength = activeSplit.length || 5;
-    // Estimated target workouts for this month: (daysInMonth / 7) * splitLength
-    const daysInMonth = realDays.length || 30;
-    const targetDaysCount = Math.round((daysInMonth / 7) * splitLength);
+    const totalDays = realDays.length || 30;
+    const targetDaysCount = Math.round((totalDays / 7) * splitLength);
     const consistencyPct = targetDaysCount > 0
       ? Math.min(100, Math.round((activeDaysCount / targetDaysCount) * 100))
       : 0;
@@ -159,7 +213,7 @@ export default function CalendarView() {
       dayOfWeekCounts,
       dayOfWeekTotals,
     };
-  }, [calendarDays, activeSplit]);
+  }, [rangeMonths, calendarDays, multiMonthBlocks, activeSplit]);
 
   // Selected date details
   const selectedDetails = useMemo(() => {
@@ -202,6 +256,29 @@ export default function CalendarView() {
         </button>
       </header>
 
+      {/* Range Selector: 1M | 3M | 6M | 12M */}
+      <div className="flex rounded-2xl border border-slate-800 bg-slate-900/90 p-1">
+        {[
+          { val: 1, label: 'Month' },
+          { val: 3, label: '3 Months' },
+          { val: 6, label: '6 Months' },
+          { val: 12, label: '12 Months' },
+        ].map((opt) => (
+          <button
+            key={opt.val}
+            type="button"
+            onClick={() => setRangeMonths(opt.val)}
+            className={`flex-1 rounded-xl py-1.5 text-xs font-black transition ${
+              rangeMonths === opt.val
+                ? 'bg-emerald-500 text-slate-950 shadow-md'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+
       {/* Month Navigation Card */}
       <div className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900/70 px-4 py-3">
         <button
@@ -215,7 +292,9 @@ export default function CalendarView() {
 
         <div className="text-center">
           <h2 className="text-base font-black text-slate-100">
-            {monthName} {year}
+            {rangeMonths === 1
+              ? `${monthName} ${year}`
+              : `${multiMonthBlocks[0]?.label || ''} – ${monthName.slice(0, 3)} ${year}`}
           </h2>
           <p className="text-[11px] font-medium text-slate-400">
             {monthAnalytics.activeDaysCount} active days · {monthAnalytics.consistencyPct}% consistency
@@ -232,7 +311,63 @@ export default function CalendarView() {
         </button>
       </div>
 
-      {/* Calendar Grid */}
+      {/* Calendar Grid (1M) vs Multi-Month Overview (3M / 6M / 12M) */}
+      {rangeMonths > 1 ? (
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          {multiMonthBlocks.map((block) => (
+            <div
+              key={block.key}
+              className="rounded-2xl border border-slate-800 bg-slate-900/70 p-2.5"
+            >
+              <div className="mb-1.5 flex items-center justify-between gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setViewDate(new Date(block.year, block.month, 1));
+                    setRangeMonths(1);
+                  }}
+                  className="text-xs font-black text-slate-100 hover:text-emerald-300"
+                >
+                  {block.label}
+                </button>
+                <span className="text-[10px] font-bold text-emerald-300">
+                  {block.activeDays}d
+                </span>
+              </div>
+              <div className="grid grid-cols-7 gap-0.5">
+                {block.cells.map((cell) => {
+                  if (cell.empty) {
+                    return <div key={cell.key} className="h-3.5 rounded-[3px]" />;
+                  }
+                  const isSel = cell.date === selectedDate;
+                  let bgClass = cell.isFuture
+                    ? 'bg-slate-800/30'
+                    : 'bg-slate-800/80';
+                  if (cell.hasWorkout) bgClass = 'bg-emerald-500';
+                  else if (cell.hasAttendance) bgClass = 'bg-violet-400';
+                  else if (cell.hasCardio) bgClass = 'bg-sky-400';
+
+                  return (
+                    <button
+                      key={cell.key}
+                      type="button"
+                      title={cell.date}
+                      onClick={() => setSelectedDate(cell.date)}
+                      className={`h-3.5 w-full rounded-[3px] transition ${bgClass} ${
+                        isSel
+                          ? 'ring-2 ring-slate-100'
+                          : cell.isToday
+                            ? 'ring-1 ring-amber-400'
+                            : ''
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
       <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5 shadow-sm">
         {/* Weekday Labels (Mon-Sun) */}
         <div className="grid grid-cols-7 gap-1 text-center">
@@ -336,6 +471,7 @@ export default function CalendarView() {
           </span>
         </div>
       </div>
+      )}
 
       {/* Selected Day Details Inspector */}
       <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
@@ -462,7 +598,8 @@ export default function CalendarView() {
           </span>
         </div>
         <p className="text-[11px] text-slate-400">
-          Showing which days of the week you train or attend most frequently this month:
+          Showing which days of the week you train or attend most frequently{' '}
+          {rangeMonths === 1 ? 'this month' : `across the last ${rangeMonths} months`}:
         </p>
 
         {/* Day-of-week frequency bars */}

@@ -997,11 +997,28 @@ export function AppStateProvider({ children }) {
       nextCardioHistory = [...s.cardioHistory, linkedCardio];
     }
 
+    // Automatically mark attendance for the workout date if not already recorded
+    let nextAttendanceHistory = s.attendanceHistory || [];
+    let autoAttendance = null;
+    if (!nextAttendanceHistory.some((a) => a.date === date)) {
+      autoAttendance = {
+        id: `att-${date}-${Date.now()}`,
+        date,
+        timestamp: Date.now(),
+        updatedAt: Date.now(),
+        auto: true,
+      };
+      nextAttendanceHistory = [...nextAttendanceHistory, autoAttendance].sort((a, b) =>
+        a.date.localeCompare(b.date)
+      );
+    }
+
     const nextState = applyRankAndBadgeProgress({
       ...s,
       userProfile: profile,
       workoutHistory: history,
       cardioHistory: nextCardioHistory,
+      attendanceHistory: nextAttendanceHistory,
       completedSplitWeeks,
       activeDraft: null,
     });
@@ -1010,6 +1027,9 @@ export function AppStateProvider({ children }) {
     runCloudTask((user) =>
       syncWorkoutToCloud(user.uid, user, nextState, session, linkedCardio)
     );
+    if (autoAttendance) {
+      runCloudTask((user) => syncAttendanceToCloud(user.uid, user, nextState, autoAttendance));
+    }
     fireXp(gained, lines);
     return { ok: true, total: gained, lines, session };
   }, [fireXp, runCloudTask]);
