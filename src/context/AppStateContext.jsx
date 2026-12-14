@@ -43,6 +43,8 @@ import {
   deleteCardioFromCloud,
   deleteWeightEntryFromCloud,
   deleteWorkoutsFromCloud,
+  fetchCommunityExercises,
+  publishCommunityExercise,
   pullCloudState,
   pushFullStateToCloud,
   syncAttendanceToCloud,
@@ -369,6 +371,15 @@ const AppStateContext = createContext(null);
 
 export function AppStateProvider({ children }) {
   const [state, setState] = useState(() => withDefaults(loadState()));
+  const [communityExercises, setCommunityExercises] = useState(() => {
+    try {
+      const raw = localStorage.getItem('cb_community_exercises');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
   const [lastXpEvent, setLastXpEvent] = useState(null);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -704,7 +715,19 @@ export function AppStateProvider({ children }) {
           userProfile: { ...s.userProfile, ...sanitized, updatedAt: Date.now() },
         };
         runCloudTask((user) => syncProfileToCloud(user.uid, user, nextState));
+        runCloudTask((user) =>
+          publishCommunityExercise(
+            user.uid,
+            nextState.userProfile?.displayName || user.displayName || '',
+            record
+          )
+        );
         return nextState;
+      });
+      setCommunityExercises((prev) => {
+        const key = normalizeExerciseKey(record.name);
+        if (prev.some((e) => normalizeExerciseKey(e?.name) === key)) return prev;
+        return [...prev, { ...record, community: true }];
       });
     },
     [runCloudTask]
@@ -1101,7 +1124,19 @@ export function AppStateProvider({ children }) {
           customExercises: [...(curr.customExercises || []), record],
         };
         runCloudTask((user) => syncProfileToCloud(user.uid, user, nextState));
+        runCloudTask((user) =>
+          publishCommunityExercise(
+            user.uid,
+            nextState.userProfile?.displayName || user.displayName || '',
+            record
+          )
+        );
         return nextState;
+      });
+      setCommunityExercises((prev) => {
+        const key = normalizeExerciseKey(record.name);
+        if (prev.some((e) => normalizeExerciseKey(e?.name) === key)) return prev;
+        return [...prev, { ...record, community: true }];
       });
 
       return { name: record.name, created: true };
@@ -1185,7 +1220,19 @@ export function AppStateProvider({ children }) {
           ),
         };
         runCloudTask((user) => syncProfileToCloud(user.uid, user, nextState));
+        runCloudTask((user) =>
+          publishCommunityExercise(
+            user.uid,
+            nextState.userProfile?.displayName || user.displayName || '',
+            record
+          )
+        );
         return nextState;
+      });
+      setCommunityExercises((prev) => {
+        const key = normalizeExerciseKey(record.name);
+        if (prev.some((e) => normalizeExerciseKey(e?.name) === key)) return prev;
+        return [...prev, { ...record, community: true }];
       });
     },
     [runCloudTask]
@@ -1308,7 +1355,19 @@ export function AppStateProvider({ children }) {
           },
         };
         runCloudTask((user) => syncProfileToCloud(user.uid, user, nextState));
+        runCloudTask((user) =>
+          publishCommunityExercise(
+            user.uid,
+            nextState.userProfile?.displayName || user.displayName || '',
+            record
+          )
+        );
         return nextState;
+      });
+      setCommunityExercises((prev) => {
+        const key = normalizeExerciseKey(record.name);
+        if (prev.some((e) => normalizeExerciseKey(e?.name) === key)) return prev;
+        return [...prev, { ...record, community: true }];
       });
 
       return { ok: true, isFavorite: !exists };
@@ -1330,7 +1389,19 @@ export function AppStateProvider({ children }) {
           },
         };
         runCloudTask((user) => syncProfileToCloud(user.uid, user, nextState));
+        runCloudTask((user) =>
+          publishCommunityExercise(
+            user.uid,
+            nextState.userProfile?.displayName || user.displayName || '',
+            record
+          )
+        );
         return nextState;
+      });
+      setCommunityExercises((prev) => {
+        const key = normalizeExerciseKey(record.name);
+        if (prev.some((e) => normalizeExerciseKey(e?.name) === key)) return prev;
+        return [...prev, { ...record, community: true }];
       });
     },
     [runCloudTask]
@@ -1350,7 +1421,19 @@ export function AppStateProvider({ children }) {
           },
         };
         runCloudTask((user) => syncProfileToCloud(user.uid, user, nextState));
+        runCloudTask((user) =>
+          publishCommunityExercise(
+            user.uid,
+            nextState.userProfile?.displayName || user.displayName || '',
+            record
+          )
+        );
         return nextState;
+      });
+      setCommunityExercises((prev) => {
+        const key = normalizeExerciseKey(record.name);
+        if (prev.some((e) => normalizeExerciseKey(e?.name) === key)) return prev;
+        return [...prev, { ...record, community: true }];
       });
     },
     [runCloudTask]
@@ -1376,7 +1459,19 @@ export function AppStateProvider({ children }) {
           ),
         };
         runCloudTask((user) => syncProfileToCloud(user.uid, user, nextState));
+        runCloudTask((user) =>
+          publishCommunityExercise(
+            user.uid,
+            nextState.userProfile?.displayName || user.displayName || '',
+            record
+          )
+        );
         return nextState;
+      });
+      setCommunityExercises((prev) => {
+        const key = normalizeExerciseKey(record.name);
+        if (prev.some((e) => normalizeExerciseKey(e?.name) === key)) return prev;
+        return [...prev, { ...record, community: true }];
       });
     },
     [runCloudTask]
@@ -1596,10 +1691,36 @@ export function AppStateProvider({ children }) {
   }, [replaceState]);
 
   const activeSplit = getActiveSplit(state.userProfile);
-  const allExercises = useMemo(
-    () => [...EXERCISE_DATABASE, ...(state.customExercises || [])],
-    [state.customExercises]
-  );
+  useEffect(() => {
+    if (!authUser?.uid || !isOnline || !isFirebaseConfigured) return;
+    let cancelled = false;
+    fetchCommunityExercises().then((list) => {
+      if (cancelled || !Array.isArray(list) || list.length === 0) return;
+      setCommunityExercises(list);
+      try {
+        localStorage.setItem('cb_community_exercises', JSON.stringify(list));
+      } catch {
+        // ignore storage quota errors
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser?.uid, isOnline]);
+
+  const allExercises = useMemo(() => {
+    const base = [...EXERCISE_DATABASE, ...(state.customExercises || [])];
+    const seen = new Set(base.map((e) => normalizeExerciseKey(e.name)));
+    const extras = [];
+    for (const ex of communityExercises) {
+      const key = normalizeExerciseKey(ex?.name);
+      if (key && !seen.has(key)) {
+        seen.add(key);
+        extras.push(ex);
+      }
+    }
+    return [...base, ...extras];
+  }, [state.customExercises, communityExercises]);
 
   const value = {
     state,

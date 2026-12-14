@@ -4,6 +4,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   query,
   setDoc,
   where,
@@ -292,5 +293,66 @@ export async function deleteCardioFromCloud(uid, ids = []) {
       batch.delete(doc(firebaseDb, 'cardioLogs', `${uid}_${id}`));
     }
     await batch.commit();
+  }
+}
+
+function toCommunityExerciseKey(name = '') {
+  return String(name || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 80);
+}
+
+/**
+ * Publish a user's custom exercise to the shared `communityExercises` catalog
+ * so all signed-in users can see and use it in their Exercise Library.
+ */
+export async function publishCommunityExercise(uid, displayName, record) {
+  if (!isFirebaseConfigured || !firebaseDb || !uid || !record?.name) return;
+  const key = toCommunityExerciseKey(record.name);
+  if (!key) return;
+  try {
+    await setDoc(
+      doc(firebaseDb, 'communityExercises', key),
+      cleanFirestoreObject({
+        name: record.name,
+        type: record.type || 'compound',
+        equipment: record.equipment || 'Other',
+        primaryMuscles: Array.isArray(record.primaryMuscles)
+          ? record.primaryMuscles
+          : ['Other'],
+        secondaryMuscles: Array.isArray(record.secondaryMuscles)
+          ? record.secondaryMuscles
+          : [],
+        focus: record.focus || 'Community custom exercise',
+        tips: Array.isArray(record.tips) ? record.tips : [],
+        description: record.description || '',
+        isCustom: true,
+        community: true,
+        createdByUid: uid,
+        createdByName: displayName || 'Lifter',
+        createdAt: Date.now(),
+      }),
+      { merge: true }
+    );
+  } catch (err) {
+    console.warn('publishCommunityExercise failed:', err);
+  }
+}
+
+/**
+ * Fetch shared community custom exercises for the Exercise Library.
+ */
+export async function fetchCommunityExercises() {
+  if (!isFirebaseConfigured || !firebaseDb) return [];
+  try {
+    const q = query(collection(firebaseDb, 'communityExercises'), limit(200));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({ id: d.id, ...d.data(), isCustom: true, community: true }));
+  } catch (err) {
+    console.warn('fetchCommunityExercises failed:', err);
+    return [];
   }
 }
