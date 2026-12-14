@@ -124,6 +124,40 @@ export async function claimUserHandle(uid, rawHandle) {
 }
 
 /**
+ * List all registered public users (minimal identity fields only) so users can
+ * discover and add friends. Excludes `viewerUid`.
+ */
+export async function listPublicUsers(viewerUid, maxUsers = 50) {
+  if (!isFirebaseConfigured || !firebaseDb || !viewerUid) return [];
+  if (isDeviceOffline()) return [];
+  try {
+    const snap = await getDocs(
+      query(collection(firebaseDb, 'publicProfiles'), limit(maxUsers))
+    );
+    const list = [];
+    for (const d of snap.docs) {
+      if (d.id === viewerUid) continue;
+      const data = d.data() || {};
+      list.push({
+        uid: d.id,
+        displayName: data.displayName || (data.handle ? `@${data.handle}` : 'Lifter'),
+        handle: data.handle || '',
+        photoURL: data.photoURL || null,
+        rankTier: data.rankTier || 'Iron Rookie',
+        currentLevel: Number(data.currentLevel) || 1,
+      });
+    }
+    list.sort((a, b) =>
+      String(a.displayName || '').localeCompare(String(b.displayName || ''))
+    );
+    return list;
+  } catch (err) {
+    console.warn('listPublicUsers failed:', err);
+    return [];
+  }
+}
+
+/**
  * Find a user's public profile by `@handle` or `CB-XXXX` friend code.
  */
 export async function findUserByHandleOrCode(searchInput) {

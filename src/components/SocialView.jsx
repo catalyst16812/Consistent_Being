@@ -9,6 +9,7 @@ import {
   findUserByHandleOrCode,
   listFriendRequests,
   listFriends,
+  listPublicUsers,
   removeFriend,
   sendFriendRequest,
 } from '../services/socialService.js';
@@ -86,6 +87,8 @@ export default function SocialView({
   const [searchFeedback, setSearchFeedback] = useState(null);
 
   const [friends, setFriends] = useState([]);
+  const [allUsers, setAllUsers] = useState([]);
+  const [userFilter, setUserFilter] = useState('');
   const [requests, setRequests] = useState({ incoming: [], outgoing: [] });
   const [loadingSocial, setLoadingSocial] = useState(false);
   const [actionBusyId, setActionBusyId] = useState(null);
@@ -118,12 +121,14 @@ export default function SocialView({
     if (!isFirebaseConfigured || !authUser?.uid || !isOnline) return;
     setLoadingSocial(true);
     try {
-      const [friendsList, reqs] = await Promise.all([
+      const [friendsList, reqs, publicUsers] = await Promise.all([
         listFriends(authUser.uid),
         listFriendRequests(authUser.uid),
+        listPublicUsers(authUser.uid),
       ]);
       setFriends(friendsList);
       setRequests(reqs);
+      setAllUsers(publicUsers);
     } finally {
       setLoadingSocial(false);
     }
@@ -407,6 +412,20 @@ export default function SocialView({
               {requests.incoming.length}
             </span>
           )}
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'discover'}
+          onClick={() => setActiveTab('discover')}
+          className={`flex-1 rounded-xl py-2 text-xs font-black transition ${
+            activeTab === 'discover'
+              ? 'bg-emerald-500 text-slate-950 shadow-md'
+              : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          Users
         </button>
 
         <button
@@ -877,6 +896,113 @@ export default function SocialView({
                 )}
               </section>
             </div>
+          )}
+
+          {/* ===================== TAB: DISCOVER ALL USERS ===================== */}
+          {activeTab === 'discover' && (
+            <section className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
+                    Registered Users
+                  </h2>
+                  <p className="text-[11px] text-slate-400">
+                    Add friends to unlock full profiles, workouts, and comparisons.
+                  </p>
+                </div>
+                <span className="rounded-full border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-300">
+                  {allUsers.length}
+                </span>
+              </div>
+
+              <input
+                type="text"
+                value={userFilter}
+                onChange={(e) => setUserFilter(e.target.value)}
+                placeholder="Filter by name or @handle…"
+                className="w-full rounded-xl border border-slate-700 bg-slate-950/70 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+              />
+
+              {loadingSocial && allUsers.length === 0 ? (
+                <p className="py-4 text-center text-xs text-slate-400">Loading users…</p>
+              ) : (
+                <div className="space-y-2">
+                  {allUsers
+                    .filter((u) => {
+                      const q = userFilter.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        String(u.displayName || '').toLowerCase().includes(q) ||
+                        String(u.handle || '').toLowerCase().includes(q)
+                      );
+                    })
+                    .map((u) => {
+                      const isFriendAlready = friendUidSet.has(u.uid);
+                      const outgoing = outgoingUidSet.has(u.uid);
+                      const incomingReq = incomingByFromUid.get(u.uid);
+                      return (
+                        <div
+                          key={u.uid}
+                          className="flex items-center justify-between gap-2.5 rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2.5"
+                        >
+                          <Link
+                            to={`/profile/${u.uid}`}
+                            className="flex min-w-0 flex-1 items-center gap-2.5"
+                          >
+                            <Avatar
+                              photoURL={u.photoURL}
+                              name={u.displayName}
+                              accent="sky"
+                            />
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-extrabold text-slate-100">
+                                {u.displayName}
+                              </p>
+                              <p className="truncate text-[10px] text-slate-400">
+                                {u.handle ? `@${u.handle} · ` : ''}
+                                {u.rankTier} · Lvl {u.currentLevel}
+                              </p>
+                            </div>
+                          </Link>
+
+                          {isFriendAlready ? (
+                            <span className="shrink-0 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold text-emerald-300">
+                              Friends ✓
+                            </span>
+                          ) : incomingReq ? (
+                            <button
+                              type="button"
+                              disabled={actionBusyId === incomingReq.id || !isOnline}
+                              onClick={() => handleAccept(incomingReq.id)}
+                              className="shrink-0 rounded-xl bg-emerald-500 px-3 py-1.5 text-[11px] font-black text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+                            >
+                              Accept
+                            </button>
+                          ) : outgoing ? (
+                            <span className="shrink-0 rounded-xl border border-slate-700 bg-slate-800 px-2.5 py-1 text-[10px] font-bold text-slate-400">
+                              Pending
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={actionBusyId === u.uid || !isOnline}
+                              onClick={() => handleSendRequest(u)}
+                              className="shrink-0 rounded-xl bg-emerald-500 px-3 py-1.5 text-[11px] font-black text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+                            >
+                              {actionBusyId === u.uid ? 'Sending…' : 'Add Friend'}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  {allUsers.length === 0 && !loadingSocial && (
+                    <p className="py-4 text-center text-xs text-slate-500">
+                      No other registered users found yet.
+                    </p>
+                  )}
+                </div>
+              )}
+            </section>
           )}
 
           {/* ===================== TAB 2: GROUPS ===================== */}

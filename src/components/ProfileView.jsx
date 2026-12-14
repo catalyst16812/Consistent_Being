@@ -17,7 +17,7 @@ import {
 import { resolveFriendSplitForImport } from '../utils/splitUtils.js';
 import { evaluateEarnedBadges } from '../utils/challengeUtils.js';
 import { normalizeExerciseKey } from '../utils/exerciseMatch.js';
-import { claimUserHandle, fetchFriendData } from '../services/socialService.js';
+import { claimUserHandle, fetchFriendData, sendFriendRequest } from '../services/socialService.js';
 import BadgeTrophyCase from './BadgeTrophyCase.jsx';
 import CustomSplitBuilderModal from './CustomSplitBuilderModal.jsx';
 
@@ -143,6 +143,7 @@ export default function ProfileView({
   const { uid: routeUid } = useParams();
   const navigate = useNavigate();
   const [expandedSessionKey, setExpandedSessionKey] = useState(null);
+  const [friendReqStatus, setFriendReqStatus] = useState('idle');
   const {
     state,
     authUser,
@@ -541,6 +542,74 @@ export default function ProfileView({
         });
       }
     };
+
+    const isNotFriendYet = effectiveFriendData && effectiveFriendData.isFriend === false;
+
+    if (isNotFriendYet) {
+      return (
+        <div className="space-y-4 px-4 pt-4 pb-8">
+          <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+            <div className="flex items-center gap-3">
+              <AvatarCircle
+                photoURL={masked.photoURL}
+                displayName={masked.displayName || 'Lifter'}
+                rankOrTier={masked.rankTierIndex ?? masked.rankTier}
+              />
+              <div className="min-w-0 flex-1">
+                <h1 className="truncate text-lg font-black text-slate-50">
+                  {masked.displayName || 'Lifter'}
+                </h1>
+                <p className="text-xs font-semibold text-slate-400">
+                  {masked.handle
+                    ? `@${String(masked.handle).replace(/^@/, '')}`
+                    : 'Registered Lifter'}
+                </p>
+                <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-950/70 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
+                  <span>{masked.rankTier || 'Iron Rookie'}</span>
+                  <span className="text-slate-500">·</span>
+                  <span>Lvl {masked.currentLevel || 1}</span>
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400">
+              🔒 Only friends can view this user&apos;s workouts, PRs, stats, and bio.
+            </div>
+
+            <div className="mt-3 flex gap-2">
+              {authUser?.uid && targetUid && (
+                <button
+                  type="button"
+                  disabled={!isOnline || friendReqStatus === 'sent' || friendReqStatus === 'sending'}
+                  onClick={async () => {
+                    setFriendReqStatus('sending');
+                    const res = await sendFriendRequest(authUser.uid, targetUid, {
+                      displayName: authUser.displayName || userProfile?.displayName || 'Lifter',
+                      handle: userProfile?.handle || '',
+                      photoURL: authUser.photoURL || null,
+                    });
+                    setFriendReqStatus(res?.ok ? 'sent' : 'error');
+                  }}
+                  className="flex-1 rounded-xl bg-emerald-500 py-2 text-xs font-black text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+                >
+                  {friendReqStatus === 'sent'
+                    ? 'Friend Request Sent ✓'
+                    : friendReqStatus === 'sending'
+                      ? 'Sending…'
+                      : 'Add Friend'}
+                </button>
+              )}
+              <Link
+                to="/social"
+                className="rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-bold text-slate-200 hover:bg-slate-700"
+              >
+                Back to Social
+              </Link>
+            </div>
+          </section>
+        </div>
+      );
+    }
 
     const bodyweightDisplay = masked.bodyweightLabel
       ? `🔒 ${HIDDEN_LABEL}`
