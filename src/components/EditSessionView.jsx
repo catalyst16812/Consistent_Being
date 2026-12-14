@@ -11,7 +11,7 @@ import SessionExerciseEditor from './SessionExerciseEditor.jsx';
 
 /**
  * Dedicated editor view for modifying an already-committed workout session
- * (fixing accidental weight/rep typos, adjusting sets, swapping exercises, date, or cardio).
+ * (fixing accidental weight/rep typos, adjusting sets, swapping exercises, date, cardio, or friend visibility).
  */
 export default function EditSessionView() {
   const { sessionId } = useParams();
@@ -42,6 +42,9 @@ export default function EditSessionView() {
       : []
   );
   const [cardio, setCardio] = useState(() => originalSession?.cardio || null);
+  const [hiddenFromFriends, setHiddenFromFriends] = useState(() =>
+    Boolean(originalSession?.hiddenFromFriends)
+  );
   const [isSaving, setIsSaving] = useState(false);
 
   // Exclude the session being edited when computing ghost targets & typo checks
@@ -94,6 +97,7 @@ export default function EditSessionView() {
       splitDay,
       exercises,
       cardio,
+      hiddenFromFriends: Boolean(hiddenFromFriends),
     });
     if (res.ok) {
       navigate(-1);
@@ -105,7 +109,7 @@ export default function EditSessionView() {
 
   return (
     <div className="space-y-4 px-4 pt-3 pb-8">
-      <header className="sticky top-0 z-30 -mx-4 border-b border-slate-800 bg-slate-950/95 px-4 py-3 backdrop-blur">
+      <header className="-mx-4 border-b border-slate-800 bg-slate-950/95 px-4 py-3">
         <div className="flex items-center justify-between">
           <button
             type="button"
@@ -165,6 +169,42 @@ export default function EditSessionView() {
               className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-800 px-2.5 py-2 text-xs font-bold text-slate-100 focus:border-emerald-500 focus:outline-none"
             />
           </div>
+        </div>
+      </section>
+
+      {/* Friend Visibility Toggle (open by default: hiddenFromFriends === false) */}
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-extrabold text-slate-100">
+              {hiddenFromFriends ? '🔒 Hidden from friends' : '👁 Visible to friends'}
+            </p>
+            <p className="mt-0.5 text-[11px] text-slate-400">
+              {hiddenFromFriends
+                ? "Hidden from friends — shows as 'Hidden by user'"
+                : 'Open by default — friends can view this workout on your profile & feed.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={hiddenFromFriends}
+            aria-label="Hide workout from friends"
+            onClick={() => setHiddenFromFriends((prev) => !prev)}
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition ${
+              hiddenFromFriends
+                ? 'border-amber-500/60 bg-amber-500/30'
+                : 'border-slate-700 bg-slate-800'
+            }`}
+          >
+            <span
+              className={`inline-block h-4 w-4 transform rounded-full transition ${
+                hiddenFromFriends
+                  ? 'translate-x-5 bg-amber-300'
+                  : 'translate-x-1 bg-slate-400'
+              }`}
+            />
+          </button>
         </div>
       </section>
 

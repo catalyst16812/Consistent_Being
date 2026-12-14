@@ -7,6 +7,7 @@ import WeeklyHeatmap from './WeeklyHeatmap.jsx';
 import StrengthChart from './StrengthChart.jsx';
 import CardioLogger from './CardioLogger.jsx';
 import BodyweightWidget from './BodyweightWidget.jsx';
+import FriendsActivityFeed from './FriendsActivityFeed.jsx';
 
 const nf = new Intl.NumberFormat('en');
 
@@ -25,7 +26,7 @@ function Stat({ label, value, sub }) {
 }
 
 export default function DashboardView() {
-  const { state, addCardioSession, activeSplit, authUser, isOnline, syncStatus } = useAppState();
+  const { state, addCardioSession, activeSplit } = useAppState();
   const splitTargetDays = activeSplit?.length || 5;
   const today = todayISO();
   const unit = state.userProfile?.unit || 'kg';
@@ -69,35 +70,13 @@ export default function DashboardView() {
   }, [state.workoutHistory, state.cardioHistory, today]);
 
   return (
-    <div className="space-y-4 px-4 pt-5">
-      <header className="flex items-start justify-between gap-2">
-        <div>
-          <h1 className="text-2xl font-black tracking-tight text-slate-50">
-            Consistent Being
-          </h1>
-          <p className="mt-0.5 text-xs text-slate-400">
-            {formatLong(today)} · <span className="text-emerald-300 font-semibold">{goal}</span>
-          </p>
-        </div>
-        {(!isOnline || authUser) && (
-          <Link
-            to="/settings"
-            className={`mt-1 shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-              !isOnline || syncStatus === 'offline'
-                ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
-                : syncStatus === 'syncing'
-                  ? 'border-sky-500/40 bg-sky-500/10 text-sky-300'
-                  : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-            }`}
-          >
-            {!isOnline || syncStatus === 'offline'
-              ? 'Offline'
-              : syncStatus === 'syncing'
-                ? 'Syncing…'
-                : '☁ Synced'}
-          </Link>
-        )}
-      </header>
+    <div className="space-y-4 px-4 pt-4">
+      <div className="flex items-center justify-between gap-2 rounded-2xl border border-slate-800/80 bg-slate-900/50 px-3.5 py-2">
+        <p className="truncate text-xs text-slate-400">
+          {formatLong(today)} ·{' '}
+          <span className="font-semibold text-emerald-300">{goal}</span>
+        </p>
+      </div>
 
       <LevelProgress />
 
@@ -110,6 +89,8 @@ export default function DashboardView() {
       <BodyweightWidget />
 
       <WeeklyHeatmap history={state.workoutHistory} />
+
+      <FriendsActivityFeed />
 
       <StrengthChart history={state.workoutHistory} unit={unit} />
 

@@ -21,6 +21,13 @@ import {
   sanitizeSessionExercises,
 } from '../utils/sessionUtils.js';
 import { detectSessionPRs } from '../utils/prUtils.js';
+import { computeUserRank } from '../utils/ranks.js';
+import { evaluateEarnedBadges } from '../utils/challengeUtils.js';
+import { DEFAULT_PRIVACY, normalizePrivacy } from '../utils/privacy.js';
+import {
+  collectSplitExerciseNames,
+  normalizeImportedSplitDays,
+} from '../utils/splitUtils.js';
 import {
   levelFromXp,
   xpToReachLevel,
@@ -33,7 +40,9 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { firebaseAuth, isFirebaseConfigured } from '../services/firebase.js';
 import {
   deleteAttendanceFromCloud,
+  deleteCardioFromCloud,
   deleteWeightEntryFromCloud,
+  deleteWorkoutsFromCloud,
   pullCloudState,
   pushFullStateToCloud,
   syncAttendanceToCloud,
@@ -45,7 +54,9 @@ import {
 import {
   hasMeaningfulCloudData,
   hasMeaningfulLocalData,
+  mergeImportedState,
   mergeLocalAndCloudState,
+  previewImportMerge,
 } from '../utils/syncMerge.js';
 
 export const DEFAULT_STATE = {
@@ -58,6 +69,15 @@ export const DEFAULT_STATE = {
     currentWeight: 73,
     goalWeight: 75,
     goal: 'Consistent Strength Progression',
+    bio: '',
+    primaryGoal: '',
+    pinnedPRs: [],
+    rankTierIndex: 0,
+    rankUpdatedAt: null,
+    claimedChallengeBounties: [],
+    importedSplitFrom: null,
+    badges: [],
+    privacy: { ...DEFAULT_PRIVACY },
     activeSplitKey: 'preset-pplul',
     customSplit: null,
     favoriteExercises: [...CORE_LIFTS],
@@ -162,43 +182,143 @@ export function getActiveSplit(userProfile) {
   return PRESET_SPLITS[presetKey]?.days || PRESET_SPLITS['preset-pplul'].days;
 }
 
+function applyRankAndBadgeProgress(nextState, nowTs = Date.now()) {
+  const profile = nextState?.userProfile || {};
+  const workouts = Array.isArray(nextState?.workoutHistory)
+    ? nextState.workoutHistory
+    : [];
+  const rank = computeUserRank(profile, workouts);
+  const prevTierIndex = Number(profile.rankTierIndex) || 0;
+  let nextTierIndex = prevTierIndex;
+  let nextRankUpdatedAt =
+    Number.isFinite(Number(profile.rankUpdatedAt)) &&
+    Number(profile.rankUpdatedAt) > 0
+      ? Number(profile.rankUpdatedAt)
+      : null;
+
+  if (workouts.length > 0 && rank.tierIndex > prevTierIndex) {
+    nextTierIndex = rank.tierIndex;
+    nextRankUpdatedAt = nowTs;
+  } else if (workouts.length === 0) {
+    nextTierIndex = rank.tierIndex;
+  }
+
+  const nextProfile = {
+    ...profile,
+    rankTierIndex: nextTierIndex,
+    rankUpdatedAt: nextRankUpdatedAt,
+  };
+
+  const evaluatedBadges = evaluateEarnedBadges(
+    {
+      ...nextState,
+      userProfile: nextProfile,
+    },
+    [],
+    nowTs
+  );
+
+  return {
+    ...nextState,
+    userProfile: {
+      ...nextProfile,
+      badges: evaluatedBadges,
+    },
+  };
+}
+
 function withDefaults(raw) {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_STATE };
-  const workoutHistory = Array.isArray(raw.workoutHistory) ? raw.workoutHistory : [];
+  const workoutHistory = Array.isArray(raw.workoutHistory)
+    ? raw.workoutHistory
+        .filter((s) => s && typeof s === 'object')
+        .map((s) => ({
+          ...s,
+          hiddenFromFriends: Boolean(s.hiddenFromFriends),
+        }))
+    : [];
+  const cardioHistory = Array.isArray(raw.cardioHistory) ? raw.cardioHistory : [];
+  const weightHistory = Array.isArray(raw.weightHistory) ? raw.weightHistory : [];
+  const attendanceHistory = Array.isArray(raw.attendanceHistory) ? raw.attendanceHistory : [];
+  const completedSplitWeeks = Array.isArray(raw.completedSplitWeeks)
+    ? raw.completedSplitWeeks
+    : [];
   const customSplit = Array.isArray(raw.userProfile?.customSplit)
     ? raw.userProfile.customSplit
     : null;
-  return {
+  const rawProfile = raw.userProfile || {};
+
+  const normalizedProfile = {
+    ...DEFAULT_STATE.userProfile,
+    ...rawProfile,
+    unit: rawProfile.unit || 'kg',
+    goal: rawProfile.goal || 'Consistent Strength Progression',
+    bio: typeof rawProfile.bio === 'string' ? rawProfile.bio.slice(0, 160) : '',
+    primaryGoal:
+      typeof rawProfile.primaryGoal === 'string'
+        ? rawProfile.primaryGoal.slice(0, 60)
+        : '',
+    pinnedPRs: Array.isArray(rawProfile.pinnedPRs)
+      ? rawProfile.pinnedPRs
+          .filter((x) => typeof x === 'string' && x.trim())
+          .map((x) => x.trim())
+          .slice(0, 3)
+      : [],
+    rankTierIndex:
+      rawProfile.rankTierIndex !== undefined &&
+      Number.isFinite(Number(rawProfile.rankTierIndex))
+        ? Math.max(0, Number(rawProfile.rankTierIndex))
+        : 0,
+    rankUpdatedAt:
+      Number.isFinite(Number(rawProfile.rankUpdatedAt)) &&
+      Number(rawProfile.rankUpdatedAt) > 0
+        ? Number(rawProfile.rankUpdatedAt)
+        : null,
+    claimedChallengeBounties: Array.isArray(rawProfile.claimedChallengeBounties)
+      ? rawProfile.claimedChallengeBounties.filter(Boolean)
+      : [],
+    importedSplitFrom:
+      rawProfile.importedSplitFrom &&
+      typeof rawProfile.importedSplitFrom === 'object' &&
+      !Array.isArray(rawProfile.importedSplitFrom)
+        ? rawProfile.importedSplitFrom
+        : null,
+    badges: Array.isArray(rawProfile.badges) ? rawProfile.badges : [],
+    privacy: normalizePrivacy(rawProfile.privacy),
+    currentWeight:
+      rawProfile.currentWeight !== undefined
+        ? Number(rawProfile.currentWeight)
+        : 73,
+    goalWeight:
+      rawProfile.goalWeight !== undefined
+        ? Number(rawProfile.goalWeight)
+        : 75,
+    streakWeeks: Number(rawProfile.streakWeeks) || 0,
+    activeSplitKey: rawProfile.activeSplitKey || 'preset-pplul',
+    customSplit,
+    favoriteExercises: Array.isArray(rawProfile.favoriteExercises)
+      ? rawProfile.favoriteExercises
+      : [...CORE_LIFTS],
+  };
+
+  const baseState = {
     ...DEFAULT_STATE,
     ...raw,
-    userProfile: {
-      ...DEFAULT_STATE.userProfile,
-      ...(raw.userProfile || {}),
-      unit: raw.userProfile?.unit || 'kg',
-      goal: raw.userProfile?.goal || 'Consistent Strength Progression',
-      currentWeight:
-        raw.userProfile?.currentWeight !== undefined
-          ? Number(raw.userProfile.currentWeight)
-          : 73,
-      goalWeight:
-        raw.userProfile?.goalWeight !== undefined
-          ? Number(raw.userProfile.goalWeight)
-          : 75,
-      streakWeeks: Number(raw.userProfile?.streakWeeks) || 0,
-      activeSplitKey: raw.userProfile?.activeSplitKey || 'preset-pplul',
-      customSplit,
-      favoriteExercises: Array.isArray(raw.userProfile?.favoriteExercises)
-        ? raw.userProfile.favoriteExercises
-        : [...CORE_LIFTS],
-    },
+    userProfile: normalizedProfile,
     workoutHistory,
-    cardioHistory: Array.isArray(raw.cardioHistory) ? raw.cardioHistory : [],
-    weightHistory: Array.isArray(raw.weightHistory) ? raw.weightHistory : [],
-    attendanceHistory: Array.isArray(raw.attendanceHistory) ? raw.attendanceHistory : [],
+    cardioHistory,
+    weightHistory,
+    attendanceHistory,
     customExercises: hydrateCustomExercises(raw.customExercises, workoutHistory, customSplit),
-    completedSplitWeeks: Array.isArray(raw.completedSplitWeeks)
-      ? raw.completedSplitWeeks
-      : [],
+    completedSplitWeeks,
+  };
+
+  return {
+    ...baseState,
+    userProfile: {
+      ...baseState.userProfile,
+      badges: evaluateEarnedBadges(baseState),
+    },
   };
 }
 
@@ -561,13 +681,27 @@ export function AppStateProvider({ children }) {
     }
   }, []);
 
-  /** Update user profile settings (e.g. unit 'kg'/'lbs', personal goal, goalWeight) */
+  /** Update user profile settings (e.g. unit 'kg'/'lbs', personal goal, goalWeight, bio, primaryGoal, pinnedPRs) */
   const updateProfile = useCallback(
     (updates) => {
+      if (!updates || typeof updates !== 'object') return;
+      const sanitized = { ...updates };
+      if (typeof sanitized.bio === 'string') {
+        sanitized.bio = sanitized.bio.slice(0, 160);
+      }
+      if (typeof sanitized.primaryGoal === 'string') {
+        sanitized.primaryGoal = sanitized.primaryGoal.slice(0, 60);
+      }
+      if (Array.isArray(sanitized.pinnedPRs)) {
+        sanitized.pinnedPRs = sanitized.pinnedPRs
+          .map((x) => cleanExerciseName(x))
+          .filter(Boolean)
+          .slice(0, 3);
+      }
       setState((s) => {
         const nextState = {
           ...s,
-          userProfile: { ...s.userProfile, ...updates, updatedAt: Date.now() },
+          userProfile: { ...s.userProfile, ...sanitized, updatedAt: Date.now() },
         };
         runCloudTask((user) => syncProfileToCloud(user.uid, user, nextState));
         return nextState;
@@ -701,11 +835,11 @@ export function AppStateProvider({ children }) {
         const profile = { ...bumpProfile(s.userProfile, gained, lines), updatedAt: Date.now() };
         fireXp(gained, lines);
 
-        const nextState = {
+        const nextState = applyRankAndBadgeProgress({
           ...s,
           userProfile: profile,
           attendanceHistory: nextAttendance,
-        };
+        });
         runCloudTask((user) => syncAttendanceToCloud(user.uid, user, nextState, newEntry));
         return nextState;
       });
@@ -794,6 +928,7 @@ export function AppStateProvider({ children }) {
       splitDay: draft.splitDay,
       exercises,
       cardio: draft.cardio || null,
+      hiddenFromFriends: Boolean(draft.hiddenFromFriends),
       updatedAt: Date.now(),
     };
     const history = [...s.workoutHistory, session];
@@ -833,14 +968,15 @@ export function AppStateProvider({ children }) {
       nextCardioHistory = [...s.cardioHistory, linkedCardio];
     }
 
-    const nextState = {
+    const nextState = applyRankAndBadgeProgress({
       ...s,
       userProfile: profile,
       workoutHistory: history,
       cardioHistory: nextCardioHistory,
       completedSplitWeeks,
       activeDraft: null,
-    };
+    });
+    stateRef.current = nextState;
     setState(nextState);
     runCloudTask((user) =>
       syncWorkoutToCloud(user.uid, user, nextState, session, linkedCardio)
@@ -873,6 +1009,10 @@ export function AppStateProvider({ children }) {
       splitDay: nextSplitDay,
       exercises,
       cardio: nextCardio,
+      hiddenFromFriends:
+        updatedData?.hiddenFromFriends !== undefined
+          ? Boolean(updatedData.hiddenFromFriends)
+          : Boolean(existing.hiddenFromFriends),
       updatedAt: Date.now(),
     };
 
@@ -1229,12 +1369,119 @@ export function AppStateProvider({ children }) {
             customSplit: customDays,
             updatedAt: Date.now(),
           },
+          customExercises: hydrateCustomExercises(
+            s.customExercises,
+            s.workoutHistory,
+            customDays
+          ),
         };
         runCloudTask((user) => syncProfileToCloud(user.uid, user, nextState));
         return nextState;
       });
     },
     [runCloudTask]
+  );
+
+  /** Import / clone a friend's training split as the active custom split. */
+  const importFriendSplit = useCallback(
+    (splitDays, sourceMeta = {}) => {
+      const normalizedDays = normalizeImportedSplitDays(splitDays);
+      if (normalizedDays.length === 0) {
+        return { ok: false, reason: 'No valid exercises found in this split.' };
+      }
+
+      const now = Date.now();
+      const splitExerciseNames = collectSplitExerciseNames(normalizedDays);
+      const importedSplitFrom = {
+        uid: sourceMeta?.uid || null,
+        displayName: sourceMeta?.displayName || 'Friend',
+        handle: sourceMeta?.handle
+          ? String(sourceMeta.handle).replace(/^@/, '').toLowerCase()
+          : null,
+        splitName:
+          sourceMeta?.splitName || `${normalizedDays.length}-Day Routine`,
+        importedAt: now,
+      };
+
+      const curr = stateRef.current;
+      const nextState = {
+        ...curr,
+        userProfile: {
+          ...curr.userProfile,
+          activeSplitKey: 'custom',
+          customSplit: normalizedDays,
+          importedSplitFrom,
+          updatedAt: now,
+        },
+        customExercises: hydrateCustomExercises(
+          [...(curr.customExercises || []), ...splitExerciseNames],
+          curr.workoutHistory,
+          normalizedDays
+        ),
+      };
+
+      stateRef.current = nextState;
+      setState(nextState);
+      saveState(nextState);
+      runCloudTask((user) => syncProfileToCloud(user.uid, user, nextState));
+
+      return {
+        ok: true,
+        daysCount: normalizedDays.length,
+        days: normalizedDays,
+      };
+    },
+    [runCloudTask]
+  );
+
+  /** Award bonus XP (e.g. challenge bounty) idempotently when claimKey is provided. */
+  const awardBonusXP = useCallback(
+    (amount, label = 'Challenge Bounty', claimKey = null) => {
+      const xpAmount = Math.max(0, Math.round(Number(amount) || 0));
+      if (xpAmount <= 0) {
+        return { ok: false, reason: 'Invalid XP amount.' };
+      }
+
+      const curr = stateRef.current;
+      const existingClaims = Array.isArray(
+        curr.userProfile?.claimedChallengeBounties
+      )
+        ? curr.userProfile.claimedChallengeBounties
+        : [];
+
+      if (claimKey && existingClaims.includes(claimKey)) {
+        return { ok: false, alreadyClaimed: true, reason: 'Bounty already claimed.' };
+      }
+
+      const now = Date.now();
+      const lines = [`+${xpAmount} XP · ${label}`];
+      const nextClaims = claimKey
+        ? Array.from(new Set([...existingClaims, String(claimKey)]))
+        : existingClaims;
+
+      const bumped = {
+        ...bumpProfile(curr.userProfile, xpAmount, lines),
+        claimedChallengeBounties: nextClaims,
+        updatedAt: now,
+      };
+
+      const nextState = applyRankAndBadgeProgress(
+        {
+          ...curr,
+          userProfile: bumped,
+        },
+        now
+      );
+
+      stateRef.current = nextState;
+      setState(nextState);
+      saveState(nextState);
+      fireXp(xpAmount, lines);
+      runCloudTask((user) => syncProfileToCloud(user.uid, user, nextState));
+
+      return { ok: true, amount: xpAmount };
+    },
+    [fireXp, runCloudTask]
   );
 
   /** Replace the whole state (import / demo). */
@@ -1244,6 +1491,88 @@ export function AppStateProvider({ children }) {
       setState(hydrated);
       setLastXpEvent(null);
       runCloudTask((user) => pushFullStateToCloud(user.uid, user, hydrated));
+    },
+    [runCloudTask]
+  );
+
+  /** Import a JSON backup with either date-override merge or full replacement. */
+  const importBackupData = useCallback(
+    (parsed, mode = 'merge-override') => {
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return { ok: false, reason: 'Invalid backup payload.' };
+      }
+
+      const current = stateRef.current;
+
+      if (mode === 'replace') {
+        const hydrated = withDefaults(parsed);
+        const nextSessionIds = new Set(
+          (hydrated.workoutHistory || []).map((s) => s?.sessionId).filter(Boolean)
+        );
+        const nextCardioIds = new Set(
+          (hydrated.cardioHistory || []).map((c) => c?.id).filter(Boolean)
+        );
+        const obsoleteSessionIds = Array.from(
+          new Set(
+            (current?.workoutHistory || [])
+              .map((s) => s?.sessionId)
+              .filter((id) => id && !nextSessionIds.has(id))
+          )
+        );
+        const obsoleteCardioIds = Array.from(
+          new Set(
+            (current?.cardioHistory || [])
+              .map((c) => c?.id)
+              .filter((id) => id && !nextCardioIds.has(id))
+          )
+        );
+
+        stateRef.current = hydrated;
+        setState(hydrated);
+        setLastXpEvent(null);
+        saveState(hydrated);
+
+        runCloudTask(async (user) => {
+          if (obsoleteSessionIds.length > 0) {
+            await deleteWorkoutsFromCloud(user.uid, obsoleteSessionIds);
+          }
+          if (obsoleteCardioIds.length > 0) {
+            await deleteCardioFromCloud(user.uid, obsoleteCardioIds);
+          }
+          await pushFullStateToCloud(user.uid, user, hydrated);
+        });
+
+        return {
+          ok: true,
+          mode: 'replace',
+          summary: previewImportMerge(current, parsed),
+        };
+      }
+
+      const { nextState, replacedSessionIds, replacedCardioIds, summary } =
+        mergeImportedState(current, parsed, hydrateCustomExercises);
+      const hydrated = withDefaults(nextState);
+
+      stateRef.current = hydrated;
+      setState(hydrated);
+      setLastXpEvent(null);
+      saveState(hydrated);
+
+      runCloudTask(async (user) => {
+        if (replacedSessionIds.length > 0) {
+          await deleteWorkoutsFromCloud(user.uid, replacedSessionIds);
+        }
+        if (replacedCardioIds.length > 0) {
+          await deleteCardioFromCloud(user.uid, replacedCardioIds);
+        }
+        await pushFullStateToCloud(user.uid, user, hydrated);
+      });
+
+      return {
+        ok: true,
+        mode: 'merge-override',
+        summary,
+      };
     },
     [runCloudTask]
   );
@@ -1290,6 +1619,8 @@ export function AppStateProvider({ children }) {
     updateProfile,
     selectPresetSplit,
     saveCustomSplit,
+    importFriendSplit,
+    awardBonusXP,
     logBodyweight,
     deleteBodyweightEntry,
     startDraft,
@@ -1307,6 +1638,7 @@ export function AppStateProvider({ children }) {
     toggleFavoriteExercise,
     setFavoriteExercises,
     replaceState,
+    importBackupData,
     resetAll,
     loadDemo,
   };

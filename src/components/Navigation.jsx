@@ -1,5 +1,5 @@
 import React from 'react';
-import { NavLink } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
 function HomeIcon({ className }) {
   return (
@@ -68,7 +68,7 @@ function CalendarIcon({ className }) {
   );
 }
 
-function GearIcon({ className }) {
+function SocialIcon({ className }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -79,41 +79,80 @@ function GearIcon({ className }) {
       strokeLinejoin="round"
       className={className}
     >
-      <path d="M10.5 6h9.75M10.5 6a1.5 1.5 0 1 1-3 0m3 0a1.5 1.5 0 1 0-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-9.75 0h9.75" />
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
     </svg>
   );
 }
 
 const TABS = [
-  { to: '/', end: true, label: 'Dashboard', icon: HomeIcon },
-  { to: '/workouts', end: false, label: 'Workouts', icon: DumbbellIcon },
-  { to: '/calendar', end: false, label: 'Calendar', icon: CalendarIcon },
-  { to: '/insights', end: false, label: 'Insights', icon: HistoryChartIcon },
-  { to: '/settings', end: false, label: 'Settings', icon: GearIcon },
+  { to: '/', end: true, matchPrefixes: ['/'], label: 'Dashboard', icon: HomeIcon },
+  {
+    to: '/workouts',
+    end: false,
+    matchPrefixes: ['/workouts', '/workout'],
+    label: 'Workouts',
+    icon: DumbbellIcon,
+  },
+  {
+    to: '/calendar',
+    end: false,
+    matchPrefixes: ['/calendar'],
+    label: 'Calendar',
+    icon: CalendarIcon,
+  },
+  {
+    to: '/insights',
+    end: false,
+    matchPrefixes: ['/insights', '/history'],
+    label: 'Insights',
+    icon: HistoryChartIcon,
+  },
+  {
+    to: '/social',
+    end: false,
+    matchPrefixes: ['/social', '/compare'],
+    label: 'Social',
+    icon: SocialIcon,
+  },
 ];
 
+function isTabActive(pathname, tab) {
+  if (tab.end) {
+    return pathname === tab.to;
+  }
+  return tab.matchPrefixes.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+}
+
 export default function Navigation() {
+  const { pathname } = useLocation();
+
   return (
     <nav
       className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-800 bg-slate-950/95 backdrop-blur"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       <div className="mx-auto grid max-w-md grid-cols-5">
-        {TABS.map((tab) => (
-          <NavLink
-            key={tab.to}
-            to={tab.to}
-            end={tab.end}
-            className={({ isActive }) =>
-              `flex flex-col items-center gap-1 py-2 text-[11px] font-bold transition ${
-                isActive ? 'text-emerald-400' : 'text-slate-500 hover:text-slate-300'
-              }`
-            }
-          >
-            <tab.icon className="h-5 w-5" />
-            {tab.label}
-          </NavLink>
-        ))}
+        {TABS.map((tab) => {
+          const active = isTabActive(pathname, tab);
+          return (
+            <Link
+              key={tab.to}
+              to={tab.to}
+              aria-current={active ? 'page' : undefined}
+              className={`flex flex-col items-center gap-1 py-2 text-[11px] font-bold transition ${
+                active ? 'text-emerald-400' : 'text-slate-500 hover:text-slate-300'
+              }`}
+            >
+              <tab.icon className="h-5 w-5" />
+              {tab.label}
+            </Link>
+          );
+        })}
       </div>
     </nav>
   );

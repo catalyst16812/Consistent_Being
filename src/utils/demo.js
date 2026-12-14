@@ -73,6 +73,7 @@ export function buildDemoState() {
         splitDay: split.label,
         exercises,
         cardio: dayIdx === 0 ? { type: 'Incline Treadmill Walk', duration: 15, distance: 1.2, intensity: 'Moderate' } : null,
+        hiddenFromFriends: false,
       });
     });
     if (fullWeek) completedSplitWeeks.push(isoWeekKey(weekStart));

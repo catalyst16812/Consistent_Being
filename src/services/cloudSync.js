@@ -11,23 +11,14 @@ import {
 } from 'firebase/firestore';
 import { firebaseDb } from './firebase.js';
 import { chunkArray } from '../utils/syncMerge.js';
+import { buildPublicProfilePayload as buildPrivacyPublicProfilePayload } from '../utils/privacy.js';
 
 function cleanFirestoreObject(obj) {
   return JSON.parse(JSON.stringify(obj));
 }
 
 function buildPublicProfilePayload(uid, user, appState) {
-  const profile = appState?.userProfile || {};
-  return cleanFirestoreObject({
-    uid,
-    displayName: user?.displayName || user?.email?.split('@')[0] || 'Lifter',
-    photoURL: user?.photoURL || null,
-    currentLevel: Number(profile.currentLevel) || 1,
-    currentXP: Number(profile.currentXP) || 0,
-    streakWeeks: Number(profile.streakWeeks) || 0,
-    workoutCount: (appState?.workoutHistory || []).length,
-    updatedAt: Date.now(),
-  });
+  return cleanFirestoreObject(buildPrivacyPublicProfilePayload(uid, user, appState));
 }
 
 function buildUserDocPayload(uid, appState) {
@@ -69,7 +60,11 @@ export async function pullCloudState(uid) {
     customExercises: userDoc.customExercises || [],
     workoutHistory: workoutSnap.docs.map((d) => {
       const { uid: _u, updatedAt: _t, ...rest } = d.data();
-      return { ...rest, updatedAt: d.data().updatedAt || 0 };
+      return {
+        ...rest,
+        hiddenFromFriends: Boolean(rest.hiddenFromFriends),
+        updatedAt: d.data().updatedAt || 0,
+      };
     }),
     cardioHistory: cardioSnap.docs.map((d) => {
       const { uid: _u, updatedAt: _t, ...rest } = d.data();
@@ -106,7 +101,12 @@ export async function pushFullStateToCloud(uid, user, appState) {
     if (!sess?.sessionId) continue;
     ops.push({
       ref: doc(firebaseDb, 'workouts', `${uid}_${sess.sessionId}`),
-      data: cleanFirestoreObject({ ...sess, uid, updatedAt: sess.updatedAt || now }),
+      data: cleanFirestoreObject({
+        ...sess,
+        hiddenFromFriends: Boolean(sess.hiddenFromFriends),
+        uid,
+        updatedAt: sess.updatedAt || now,
+      }),
     });
   }
 
@@ -165,7 +165,12 @@ export async function syncWorkoutToCloud(uid, user, appState, session, linkedCar
 
   batch.set(
     doc(firebaseDb, 'workouts', `${uid}_${session.sessionId}`),
-    cleanFirestoreObject({ ...session, uid, updatedAt: Date.now() }),
+    cleanFirestoreObject({
+      ...session,
+      hiddenFromFriends: Boolean(session.hiddenFromFriends),
+      uid,
+      updatedAt: Date.now(),
+    }),
     { merge: true }
   );
 
@@ -213,6 +218,11 @@ export async function syncWeightEntryToCloud(uid, user, appState, entry) {
   batch.set(doc(firebaseDb, 'users', uid), buildUserDocPayload(uid, appState), {
     merge: true,
   });
+  batch.set(
+    doc(firebaseDb, 'publicProfiles', uid),
+    buildPublicProfilePayload(uid, user, appState),
+    { merge: true }
+  );
   await batch.commit();
 }
 
@@ -223,6 +233,11 @@ export async function deleteWeightEntryFromCloud(uid, user, appState, entry) {
   batch.set(doc(firebaseDb, 'users', uid), buildUserDocPayload(uid, appState), {
     merge: true,
   });
+  batch.set(
+    doc(firebaseDb, 'publicProfiles', uid),
+    buildPublicProfilePayload(uid, user, appState),
+    { merge: true }
+  );
   await batch.commit();
 }
 
@@ -248,4 +263,34 @@ export async function syncAttendanceToCloud(uid, user, appState, entry) {
 export async function deleteAttendanceFromCloud(uid, date) {
   if (!firebaseDb || !uid || !date) return;
   await deleteDoc(doc(firebaseDb, 'attendanceLogs', `${uid}_${date}`));
+}
+
+export async function deleteWorkoutsFromCloud(uid, sessionIds = []) {
+  if (!firebaseDb || !uid) return;
+  const uniqueIds = Array.from(
+    new Set((sessionIds || []).map((id) => String(id || '').trim()).filter(Boolean))
+  );
+  if (uniqueIds.length === 0) return;
+  for (const chunk of chunkArray(uniqueIds, 400)) {
+    const batch = writeBatch(firebaseDb);
+    for (const sessionId of chunk) {
+      batch.delete(doc(firebaseDb, 'workouts', `${uid}_${sessionId}`));
+    }
+    await batch.commit();
+  }
+}
+
+export async function deleteCardioFromCloud(uid, ids = []) {
+  if (!firebaseDb || !uid) return;
+  const uniqueIds = Array.from(
+    new Set((ids || []).map((id) => String(id || '').trim()).filter(Boolean))
+  );
+  if (uniqueIds.length === 0) return;
+  for (const chunk of chunkArray(uniqueIds, 400)) {
+    const batch = writeBatch(firebaseDb);
+    for (const id of chunk) {
+      batch.delete(doc(firebaseDb, 'cardioLogs', `${uid}_${id}`));
+    }
+    await batch.commit();
+  }
 }

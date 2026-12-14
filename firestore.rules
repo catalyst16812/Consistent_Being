@@ -9,51 +9,258 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
+    function pairId(uidA, uidB) {
+      return uidA < uidB ? uidA + '_' + uidB : uidB + '_' + uidA;
+    }
+
+    function isFriend(targetUid) {
+      return isSignedIn()
+        && targetUid is string
+        && targetUid.size() > 0
+        && exists(/databases/$(database)/documents/friendships/$(pairId(request.auth.uid, targetUid)));
+    }
+
+    function isGroupMember(groupId) {
+      return isSignedIn()
+        && groupId is string
+        && groupId.size() > 0
+        && exists(/databases/$(database)/documents/groups/$(groupId))
+        && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberUids;
+    }
+
+    function isGroupOwner(groupId) {
+      return isSignedIn()
+        && groupId is string
+        && groupId.size() > 0
+        && exists(/databases/$(database)/documents/groups/$(groupId))
+        && get(/databases/$(database)/documents/groups/$(groupId)).data.ownerUid == request.auth.uid;
+    }
+
+    function isPrivacyFlagOpen(uid, flag) {
+      return uid is string
+        && uid.size() > 0
+        && (
+          !exists(/databases/$(database)/documents/publicProfiles/$(uid))
+          || !(get(/databases/$(database)/documents/publicProfiles/$(uid)).data.get('privacy', {}) is map)
+          || get(/databases/$(database)/documents/publicProfiles/$(uid)).data.get('privacy', {}).get(flag, false) != true
+        );
+    }
+
     // Private user settings, custom exercises, and custom splits
     match /users/{uid} {
       allow read, write: if isOwner(uid);
     }
 
-    // Public leaderboard / profile summary (Phase 2-ready for friends)
+    // Public leaderboard / profile summary (never contains private weight fields)
     match /publicProfiles/{uid} {
       allow read: if isSignedIn();
-      allow write: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && !('currentWeight' in request.resource.data)
+        && !('goalWeight' in request.resource.data)
+        && !('weightHistory' in request.resource.data);
+      allow delete: if isOwner(uid);
     }
 
-    // Individual workout sessions owned by user
+    // Unique @handle reservation index
+    match /handles/{handle} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
+      allow update: if isSignedIn()
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == request.auth.uid;
+      allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // Friend requests (sender or recipient)
+    match /friendRequests/{requestId} {
+      allow get: if isSignedIn()
+        && (
+          resource == null
+          || resource.data.fromUid == request.auth.uid
+          || resource.data.toUid == request.auth.uid
+        );
+      allow list: if isSignedIn()
+        && (
+          resource.data.fromUid == request.auth.uid
+          || resource.data.toUid == request.auth.uid
+        );
+      allow create: if isSignedIn() && request.resource.data.fromUid == request.auth.uid;
+      allow update: if isSignedIn()
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid)
+        && request.resource.data.fromUid == resource.data.fromUid
+        && request.resource.data.toUid == resource.data.toUid;
+      allow delete: if isSignedIn()
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+    }
+
+    // Accepted friendships
+    match /friendships/{docPairId} {
+      allow get: if isSignedIn()
+        && (resource == null || request.auth.uid in resource.data.uids);
+      allow list: if isSignedIn() && request.auth.uid in resource.data.uids;
+      allow create: if isSignedIn() && request.auth.uid in request.resource.data.uids;
+      allow delete: if isSignedIn() && request.auth.uid in resource.data.uids;
+    }
+
+    // Private friend groups (readable by signed-in users for inviteCode lookup)
+    match /groups/{groupId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.auth.uid in request.resource.data.memberUids;
+      allow update: if isSignedIn() && (
+        resource.data.ownerUid == request.auth.uid
+        || (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids', 'memberCount', 'updatedAt'])
+          && request.resource.data.ownerUid == resource.data.ownerUid
+          && request.resource.data.inviteCode == resource.data.inviteCode
+          && (
+            (
+              !(request.auth.uid in resource.data.memberUids)
+              && request.auth.uid in request.resource.data.memberUids
+              && request.resource.data.memberUids.hasAll(resource.data.memberUids)
+              && request.resource.data.memberUids.size() == resource.data.memberUids.size() + 1
+              && request.resource.data.memberUids.size() <= resource.data.get('maxMembers', 25)
+            )
+            || (
+              request.auth.uid in resource.data.memberUids
+              && !(request.auth.uid in request.resource.data.memberUids)
+              && resource.data.memberUids.hasAll(request.resource.data.memberUids)
+              && request.resource.data.memberUids.size() == resource.data.memberUids.size() - 1
+            )
+          )
+        )
+      );
+      allow delete: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // Group activity feed events, kudos, comments, and nudges
+    match /groupEvents/{eventId} {
+      allow read: if isGroupMember(resource.data.groupId);
+      allow create: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid
+        && isGroupMember(request.resource.data.groupId);
+      allow update: if isGroupMember(resource.data.groupId)
+        && (
+          resource.data.uid == request.auth.uid
+          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['kudos', 'comments', 'updatedAt'])
+        );
+      allow delete: if isSignedIn()
+        && (
+          resource.data.uid == request.auth.uid
+          || isGroupOwner(resource.data.groupId)
+        );
+    }
+
+    // Dashboard friend milestone kudos
+    match /activityKudos/{milestoneId} {
+      allow get: if isSignedIn()
+        && (
+          resource == null
+          || resource.data.ownerUid == request.auth.uid
+          || isFriend(resource.data.ownerUid)
+        );
+      allow list: if isSignedIn()
+        && (
+          resource.data.ownerUid == request.auth.uid
+          || isFriend(resource.data.ownerUid)
+        );
+      allow create: if isSignedIn()
+        && (
+          request.resource.data.ownerUid == request.auth.uid
+          || isFriend(request.resource.data.ownerUid)
+        );
+      allow update: if isSignedIn()
+        && (
+          resource.data.ownerUid == request.auth.uid
+          || isFriend(resource.data.ownerUid)
+        )
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['kudos', 'updatedAt']);
+      allow delete: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // 1v1, group, and squad challenges
+    match /challenges/{challengeId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && (
+          request.resource.data.get('createdBy', '') == request.auth.uid
+          || request.resource.data.get('creatorUid', '') == request.auth.uid
+        )
+        && request.auth.uid in request.resource.data.get('participantUids', [])
+        && (
+          request.resource.data.get('teamMode', 'none') == 'none'
+          || request.resource.data.get('teamMode', 'none') == null
+          || (
+            request.resource.data.get('groupId', '') is string
+            && request.resource.data.get('groupId', '').size() > 0
+            && isGroupOwner(request.resource.data.groupId)
+          )
+        );
+      allow update: if isSignedIn()
+        && (
+          request.auth.uid in resource.data.get('participantUids', [])
+          || request.auth.uid in request.resource.data.get('participantUids', [])
+          || (
+            resource.data.get('groupId', '') is string
+            && resource.data.get('groupId', '').size() > 0
+            && isGroupMember(resource.data.groupId)
+          )
+        );
+      allow delete: if isSignedIn()
+        && (
+          resource.data.get('createdBy', '') == request.auth.uid
+          || resource.data.get('creatorUid', '') == request.auth.uid
+        );
+    }
+
+    // Individual workout sessions owned by user (privacy-gated for accepted friends)
     match /workouts/{docId} {
-      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow read: if isOwner(resource.data.uid)
+        || (
+          isFriend(resource.data.uid)
+          && resource.data.get('hiddenFromFriends', false) != true
+          && isPrivacyFlagOpen(resource.data.uid, 'hideWorkouts')
+        );
       allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
-      allow update, delete: if isSignedIn()
-        && resource.data.uid == request.auth.uid
-        && request.resource.data.uid == request.auth.uid;
+      allow update: if isOwner(resource.data.uid) && request.resource.data.uid == request.auth.uid;
+      allow delete: if isOwner(resource.data.uid);
     }
 
-    // Cardio logs owned by user
+    // Cardio logs owned by user (privacy-gated for accepted friends)
     match /cardioLogs/{docId} {
-      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow read: if isOwner(resource.data.uid)
+        || (
+          isFriend(resource.data.uid)
+          && isPrivacyFlagOpen(resource.data.uid, 'hideCardio')
+        );
       allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
-      allow update, delete: if isSignedIn()
-        && resource.data.uid == request.auth.uid
-        && request.resource.data.uid == request.auth.uid;
+      allow update: if isOwner(resource.data.uid) && request.resource.data.uid == request.auth.uid;
+      allow delete: if isOwner(resource.data.uid);
     }
 
-    // Private bodyweight logs owned by user
+    // Bodyweight logs owned by user (privacy-gated for accepted friends)
     match /weightLogs/{docId} {
-      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow read: if isOwner(resource.data.uid)
+        || (
+          isFriend(resource.data.uid)
+          && isPrivacyFlagOpen(resource.data.uid, 'hideBodyweight')
+        );
       allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
-      allow update, delete: if isSignedIn()
-        && resource.data.uid == request.auth.uid
-        && request.resource.data.uid == request.auth.uid;
+      allow update: if isOwner(resource.data.uid) && request.resource.data.uid == request.auth.uid;
+      allow delete: if isOwner(resource.data.uid);
     }
 
-    // Gym attendance records owned by user
+    // Gym attendance records owned by user (privacy-gated for accepted friends)
     match /attendanceLogs/{docId} {
-      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow read: if isOwner(resource.data.uid)
+        || (
+          isFriend(resource.data.uid)
+          && isPrivacyFlagOpen(resource.data.uid, 'hideWorkouts')
+        );
       allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
-      allow update, delete: if isSignedIn()
-        && resource.data.uid == request.auth.uid
-        && request.resource.data.uid == request.auth.uid;
+      allow update: if isOwner(resource.data.uid) && request.resource.data.uid == request.auth.uid;
+      allow delete: if isOwner(resource.data.uid);
     }
   }
 }
