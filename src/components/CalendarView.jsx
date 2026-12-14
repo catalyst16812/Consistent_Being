@@ -1,5 +1,4 @@
 import React, { useState, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useAppState } from '../context/AppStateContext.jsx';
 import {
   todayISO,
@@ -16,13 +15,7 @@ const MONTH_NAMES = [
 const WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 export default function CalendarView() {
-  const {
-    state,
-    activeSplit,
-    markAttendance,
-    unmarkAttendance,
-  } = useAppState();
-  const navigate = useNavigate();
+  const { state, activeSplit } = useAppState();
 
   const today = todayISO();
   const [viewDate, setViewDate] = useState(() => new Date());
@@ -485,25 +478,6 @@ export default function CalendarView() {
               {selectedDetails.isToday ? ' · Today' : ''}
             </p>
           </div>
-
-          {/* Quick attendance toggle for this day */}
-          {selectedDetails.isAttended ? (
-            <button
-              type="button"
-              onClick={() => unmarkAttendance(selectedDetails.date)}
-              className="rounded-xl border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-semibold text-slate-300 hover:bg-slate-700 active:scale-95"
-            >
-              Unmark Attendance
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => markAttendance(selectedDetails.date)}
-              className="rounded-xl border border-violet-500/40 bg-violet-500/20 px-2.5 py-1 text-xs font-bold text-violet-300 hover:bg-violet-500/30 active:scale-95"
-            >
-              + Mark Attendance
-            </button>
-          )}
         </div>
 
         {/* Details Content */}
@@ -528,13 +502,6 @@ export default function CalendarView() {
                         {Math.round(totalVolume)} {selectedDetails.unit} · {totalSets} sets
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/session/edit/${w.sessionId}`)}
-                      className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-300 hover:bg-amber-500/25 active:scale-95"
-                    >
-                      Edit
-                    </button>
                   </div>
                   <div className="mt-1.5 flex flex-wrap gap-1">
                     {w.exercises.map((e, eIdx) => (
