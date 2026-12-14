@@ -91,15 +91,22 @@ function FriendFeedAvatar({ displayName = 'L', photoURL = null, rankOrTier = 0 }
   );
 }
 
-export default function FriendsActivityFeed() {
+export default function FriendsActivityFeed({ fullView = false }) {
   const { authUser, isOnline } = useAppState();
   const uid = authUser?.uid || null;
 
+  const pageSize = fullView ? 15 : MAX_DASHBOARD_FEED_ITEMS;
+  const [fetchLimit, setFetchLimit] = useState(pageSize);
+  const [typeFilter, setTypeFilter] = useState('all');
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
   const [isCachedFallback, setIsCachedFallback] = useState(false);
   const [reactError, setReactError] = useState('');
   const [pendingKey, setPendingKey] = useState('');
+
+  useEffect(() => {
+    setFetchLimit(fullView ? 15 : MAX_DASHBOARD_FEED_ITEMS);
+  }, [fullView]);
 
   useEffect(() => {
     let cancelled = false;
@@ -111,7 +118,7 @@ export default function FriendsActivityFeed() {
       return undefined;
     }
 
-    const cached = loadCachedFeed(uid).slice(0, MAX_DASHBOARD_FEED_ITEMS);
+    const cached = loadCachedFeed(uid).slice(0, fetchLimit);
     if (cached.length > 0) {
       setItems(cached);
     }
@@ -125,12 +132,12 @@ export default function FriendsActivityFeed() {
     setLoading(true);
     setIsCachedFallback(false);
 
-    fetchFriendActivityFeed(uid, { limitCount: MAX_DASHBOARD_FEED_ITEMS }).then(
+    fetchFriendActivityFeed(uid, { limitCount: fetchLimit }).then(
       (res) => {
         if (cancelled) return;
         setLoading(false);
         if (res?.ok) {
-          const nextItems = (res.items || []).slice(0, MAX_DASHBOARD_FEED_ITEMS);
+          const nextItems = (res.items || []).slice(0, fetchLimit);
           setItems(nextItems);
           setIsCachedFallback(false);
           saveCachedFeed(uid, nextItems);
@@ -144,7 +151,7 @@ export default function FriendsActivityFeed() {
     return () => {
       cancelled = true;
     };
-  }, [uid, isOnline]);
+  }, [uid, isOnline, fetchLimit]);
 
   const handleToggleKudo = async (item, emoji) => {
     if (!uid || !isOnline || !isFirebaseConfigured || !item?.id) return;
@@ -210,26 +217,78 @@ export default function FriendsActivityFeed() {
   }
 
   const showOfflineBanner = !isOnline || isCachedFallback;
-  const visibleItems = items.slice(0, MAX_DASHBOARD_FEED_ITEMS);
+  const visibleItems = items
+    .slice(0, fetchLimit)
+    .filter((item) => !fullView || typeFilter === 'all' || item?.type === typeFilter);
+  const canLoadMore = fullView && isOnline && items.length >= fetchLimit && fetchLimit < 60;
 
   return (
-    <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+    <section
+      className={
+        fullView
+          ? 'space-y-4 px-4 pt-4 pb-8'
+          : 'rounded-2xl border border-slate-800 bg-slate-900/70 p-4'
+      }
+    >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h2 className="text-sm font-bold text-slate-200">Friends Activity</h2>
+          {fullView && (
+            <Link
+              to="/"
+              className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1 text-xs font-bold text-slate-300 hover:bg-slate-800"
+            >
+              ← Back
+            </Link>
+          )}
+          <h2 className={fullView ? 'text-base font-black text-slate-50' : 'text-sm font-bold text-slate-200'}>
+            Friends Activity
+          </h2>
           {showOfflineBanner && (
             <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-300">
               Offline · Cached
             </span>
           )}
         </div>
-        <Link
-          to="/social"
-          className="text-xs font-bold text-emerald-300 hover:text-emerald-200"
-        >
-          See all →
-        </Link>
+        {!fullView ? (
+          <Link
+            to="/activity"
+            className="text-xs font-bold text-emerald-300 hover:text-emerald-200"
+          >
+            See all →
+          </Link>
+        ) : (
+          <Link
+            to="/social"
+            className="text-xs font-bold text-emerald-300 hover:text-emerald-200"
+          >
+            Social Hub →
+          </Link>
+        )}
       </div>
+
+      {fullView && (
+        <div className="flex flex-wrap gap-1.5">
+          {[
+            { id: 'all', label: 'All' },
+            { id: 'workout', label: 'Workouts' },
+            { id: 'pr', label: 'New PRs' },
+            { id: 'rank_up', label: 'Rank Ups' },
+          ].map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => setTypeFilter(f.id)}
+              className={`rounded-xl border px-3 py-1 text-xs font-bold transition ${
+                typeFilter === f.id
+                  ? 'border-emerald-400 bg-emerald-500/20 text-emerald-300'
+                  : 'border-slate-800 bg-slate-900/80 text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {reactError && (
         <p className="mt-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-[11px] text-rose-300">
@@ -369,6 +428,16 @@ export default function FriendsActivityFeed() {
               </article>
             );
           })}
+          {canLoadMore && (
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => setFetchLimit((prev) => prev + 15)}
+              className="w-full rounded-xl border border-slate-700 bg-slate-900 py-2.5 text-xs font-bold text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+            >
+              {loading ? 'Loading more…' : 'Load more activity'}
+            </button>
+          )}
         </div>
       )}
     </section>

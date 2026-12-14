@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Routes, Route, useLocation } from 'react-router-dom';
 import AppHeader from './components/AppHeader.jsx';
 import Navigation from './components/Navigation.jsx';
@@ -14,6 +14,7 @@ import GroupPanel from './components/GroupPanel.jsx';
 import ChallengePanel from './components/ChallengePanel.jsx';
 import ProfileView from './components/ProfileView.jsx';
 import CompareFriendView from './components/CompareFriendView.jsx';
+const LazyFriendsActivityFeed = lazy(() => import('./components/FriendsActivityFeed.jsx'));
 import InstallPwaPrompt from './components/InstallPwaPrompt.jsx';
 import MigrationModal from './components/MigrationModal.jsx';
 import OnboardingModal from './components/OnboardingModal.jsx';
@@ -62,6 +63,20 @@ export default function App() {
           <Route path="/profile" element={<ProfileView />} />
           <Route path="/profile/:uid" element={<ProfileView />} />
           <Route path="/compare/:uid" element={<CompareFriendView />} />
+          <Route
+            path="/activity"
+            element={
+              <Suspense
+                fallback={
+                  <div className="px-4 py-8 text-center text-xs text-slate-400">
+                    Loading Friends Activity…
+                  </div>
+                }
+              >
+                <LazyFriendsActivityFeed fullView />
+              </Suspense>
+            }
+          />
           <Route path="/settings" element={<SettingsView />} />
           <Route path="*" element={<DashboardView />} />
           </Routes>
