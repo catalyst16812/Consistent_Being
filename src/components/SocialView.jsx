@@ -937,8 +937,8 @@ export default function SocialView({
                       );
                     })
                     .map((u) => {
-                      const isFriendAlready = friendUidSet.has(u.uid);
-                      const outgoing = outgoingUidSet.has(u.uid);
+                      const isFriendAlready = friendUids.has(u.uid);
+                      const outgoing = outgoingToUids.has(u.uid);
                       const incomingReq = incomingByFromUid.get(u.uid);
                       return (
                         <div
@@ -973,7 +973,7 @@ export default function SocialView({
                             <button
                               type="button"
                               disabled={actionBusyId === incomingReq.id || !isOnline}
-                              onClick={() => handleAccept(incomingReq.id)}
+                              onClick={() => handleAcceptRequest(incomingReq)}
                               className="shrink-0 rounded-xl bg-emerald-500 px-3 py-1.5 text-[11px] font-black text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
                             >
                               Accept
@@ -986,7 +986,7 @@ export default function SocialView({
                             <button
                               type="button"
                               disabled={actionBusyId === u.uid || !isOnline}
-                              onClick={() => handleSendRequest(u)}
+                              onClick={() => handleSendRequest(u.uid)}
                               className="shrink-0 rounded-xl bg-emerald-500 px-3 py-1.5 text-[11px] font-black text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
                             >
                               {actionBusyId === u.uid ? 'Sending…' : 'Add Friend'}
