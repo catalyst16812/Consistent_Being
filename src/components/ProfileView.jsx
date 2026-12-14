@@ -142,6 +142,7 @@ export default function ProfileView({
 }) {
   const { uid: routeUid } = useParams();
   const navigate = useNavigate();
+  const [expandedSessionKey, setExpandedSessionKey] = useState(null);
   const {
     state,
     authUser,
@@ -739,53 +740,136 @@ export default function ProfileView({
 
         {(friendPrivacy.hideWorkouts || friendWorkouts.length > 0) && (
           <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
-              Recent Workouts
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+                Recent Workouts
+              </h2>
+              {!friendPrivacy.hideWorkouts && friendWorkouts.length > 0 && (
+                <span className="text-[10px] font-semibold text-slate-500">
+                  Last {Math.min(5, friendWorkouts.length)} · Tap to view exercises
+                </span>
+              )}
+            </div>
             {friendPrivacy.hideWorkouts ? (
               <p className="mt-2 rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2.5 text-xs font-semibold text-slate-400">
                 🔒 {HIDDEN_LABEL}
               </p>
             ) : (
               <div className="mt-3 space-y-2">
-                {friendWorkouts.slice(0, 10).map((sess, idx) => (
-                  <div
-                    key={sess?.sessionId || `${sess?.date || 'sess'}-${idx}`}
-                    className="rounded-xl border border-slate-800 bg-slate-950/60 p-3"
-                  >
-                    {sess?.hidden ? (
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-slate-400">
-                          🔒 {HIDDEN_LABEL}
-                        </span>
-                        {sess.date ? (
-                          <span className="text-[11px] text-slate-500">
-                            {sess.date}
+                {friendWorkouts.slice(0, 5).map((sess, idx) => {
+                  const sessKey = sess?.sessionId || `${sess?.date || 'sess'}-${idx}`;
+                  const isExpanded = expandedSessionKey === sessKey;
+                  const exercises = Array.isArray(sess?.exercises) ? sess.exercises : [];
+
+                  return (
+                    <div
+                      key={sessKey}
+                      className="rounded-xl border border-slate-800 bg-slate-950/60 p-3"
+                    >
+                      {sess?.hidden ? (
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-slate-400">
+                            🔒 {HIDDEN_LABEL}
                           </span>
-                        ) : null}
-                      </div>
-                    ) : (
-                      <div>
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-extrabold text-slate-100">
-                            {sess?.splitDay || 'Workout'}
-                          </p>
-                          <span className="text-[11px] text-slate-400">
-                            {sess?.date || ''}
-                          </span>
+                          {sess.date ? (
+                            <span className="text-[11px] text-slate-500">
+                              {sess.date}
+                            </span>
+                          ) : null}
                         </div>
-                        <p className="mt-1 text-[11px] text-slate-400">
-                          {(sess?.exercises || []).length} exercises
-                          {sess?.cardioHidden
-                            ? ` · Cardio: 🔒 ${HIDDEN_LABEL}`
-                            : sess?.cardio
-                              ? ` · Cardio: ${sess.cardio.type || 'Logged'}`
-                              : ''}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                ))}
+                      ) : (
+                        <div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedSessionKey((prev) => (prev === sessKey ? null : sessKey))
+                            }
+                            aria-expanded={isExpanded}
+                            className="w-full text-left"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-xs font-extrabold text-slate-100">
+                                {sess?.splitDay || 'Workout'}
+                              </p>
+                              <div className="flex items-center gap-2">
+                                <span className="text-[11px] text-slate-400">
+                                  {sess?.date || ''}
+                                </span>
+                                <span className="text-[10px] font-bold text-slate-500">
+                                  {isExpanded ? '▾' : '▸'}
+                                </span>
+                              </div>
+                            </div>
+                            <p className="mt-1 text-[11px] text-slate-400">
+                              {exercises.length} exercises
+                              {sess?.cardioHidden
+                                ? ` · Cardio: 🔒 ${HIDDEN_LABEL}`
+                                : sess?.cardio
+                                  ? ` · Cardio: ${sess.cardio.type || 'Logged'}`
+                                  : ''}
+                            </p>
+                          </button>
+
+                          {isExpanded && (
+                            <div className="mt-2.5 space-y-2 border-t border-slate-800/80 pt-2.5">
+                              {exercises.length === 0 ? (
+                                <p className="text-[11px] text-slate-500">
+                                  No exercises recorded.
+                                </p>
+                              ) : (
+                                exercises.map((ex, exIdx) => {
+                                  const sets = Array.isArray(ex?.sets) ? ex.sets : [];
+                                  return (
+                                    <div
+                                      key={`${sessKey}-ex-${exIdx}`}
+                                      className="rounded-lg border border-slate-800/70 bg-slate-900/60 px-2.5 py-2"
+                                    >
+                                      <p className="text-[11px] font-bold text-slate-200">
+                                        {ex?.name || 'Exercise'}
+                                      </p>
+                                      {friendPrivacy.hidePRs ? (
+                                        <p className="mt-0.5 text-[10px] text-slate-400">
+                                          {sets.length} {sets.length === 1 ? 'set' : 'sets'} · 🔒 Weights hidden
+                                        </p>
+                                      ) : sets.length === 0 ? (
+                                        <p className="mt-0.5 text-[10px] text-slate-500">
+                                          0 sets logged
+                                        </p>
+                                      ) : (
+                                        <div className="mt-1 flex flex-wrap gap-1.5">
+                                          {sets.map((s, sIdx) => {
+                                            const w = Number(s?.weight) || 0;
+                                            const r = Number(s?.reps) || 0;
+                                            return (
+                                              <span
+                                                key={`${sessKey}-ex-${exIdx}-s-${sIdx}`}
+                                                className="rounded-md border border-slate-700/80 bg-slate-950/80 px-1.5 py-0.5 text-[10px] font-semibold text-slate-300"
+                                              >
+                                                {w > 0 ? `${w} ${friendUnit} × ${r}` : `${r} reps`}
+                                              </span>
+                                            );
+                                          })}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })
+                              )}
+
+                              {!sess?.cardioHidden && sess?.cardio && (
+                                <div className="rounded-lg border border-slate-800/70 bg-slate-900/60 px-2.5 py-1.5 text-[10px] text-slate-300">
+                                  Cardio: <span className="font-bold">{sess.cardio.type || 'Session'}</span>
+                                  {sess.cardio.duration ? ` · ${sess.cardio.duration} min` : ''}
+                                  {sess.cardio.distance ? ` · ${sess.cardio.distance} km` : ''}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </section>
