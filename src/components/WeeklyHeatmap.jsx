@@ -44,7 +44,7 @@ export default function WeeklyHeatmap({ history }) {
       <div className="mt-3 grid grid-cols-7 gap-1.5">
         {days.map((d, i) => {
           const base = d.sessions.length
-            ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
+            ? 'border-lime-500/60 bg-lime-400/15 text-lime-500'
             : d.attended
               ? 'border-violet-500/50 bg-violet-500/15 text-violet-300 font-bold'
               : d.isToday

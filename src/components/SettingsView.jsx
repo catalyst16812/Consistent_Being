@@ -25,6 +25,7 @@ export default function SettingsView() {
   } = usePwaInstall();
 
   const unit = state.userProfile?.unit || 'kg';
+  const theme = state.userProfile?.theme === 'dark' ? 'dark' : 'light';
   const goal = state.userProfile?.goal || '';
   const activeSplitKey = state.userProfile?.activeSplitKey || 'preset-pplul';
   const customSplit = state.userProfile?.customSplit;
@@ -42,6 +43,45 @@ export default function SettingsView() {
 
       {/* Account & Offline-First Cloud Sync */}
       <AccountSyncPanel />
+
+      {/* Appearance & Theme */}
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-slate-200">Appearance</h2>
+            <p className="mt-0.5 text-xs text-slate-400">
+              {theme === 'dark' ? 'Discord Dark active' : 'Warm Paper & Terracotta (Default)'}
+            </p>
+          </div>
+          <span className="rounded-full border border-slate-700 bg-slate-800 px-2.5 py-0.5 text-[10px] font-bold text-slate-300">
+            {theme === 'dark' ? '🌙 Dark' : '☀️ Light'}
+          </span>
+        </div>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => updateProfile({ theme: 'light' })}
+            className={`rounded-xl py-2 text-xs font-black transition ${
+              theme === 'light'
+                ? 'border border-emerald-500/50 bg-emerald-500/20 text-emerald-300'
+                : 'border border-slate-700 bg-slate-800/60 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            ☀️ Warm Paper
+          </button>
+          <button
+            type="button"
+            onClick={() => updateProfile({ theme: 'dark' })}
+            className={`rounded-xl py-2 text-xs font-black transition ${
+              theme === 'dark'
+                ? 'border border-emerald-500/50 bg-emerald-500/20 text-emerald-300'
+                : 'border border-slate-700 bg-slate-800/60 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            🌙 Dark Mode
+          </button>
+        </div>
+      </section>
 
       {/* Training Routine & Split Selection */}
       <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">

@@ -4,12 +4,12 @@ import { useAppState } from '../context/AppStateContext.jsx';
 import { normalizeExerciseKey, sameExerciseName, toCanonicalDisplayName } from '../utils/exerciseMatch.js';
 
 export const FAVORITE_LINE_COLORS = [
-  '#34d399', // emerald
-  '#fbbf24', // amber
-  '#38bdf8', // sky
-  '#c084fc', // purple
-  '#fb7185', // rose
-  '#2dd4bf', // teal
+  '#E05A2B', // terracotta
+  '#2E7D5B', // sage green
+  '#0284C7', // sky blue
+  '#D97706', // warm amber
+  '#7C3AED', // violet
+  '#BE123C', // crimson
 ];
 
 /**

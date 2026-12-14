@@ -1,7 +1,113 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: light;
+  --cb-canvas: #F6F4F0;
+  --cb-chart-grid: #E6E2DA;
+  --cb-chart-tick: #706C64;
+  --cb-chart-axis: #D5CFC4;
+  --cb-tooltip-bg: #FFFFFF;
+  --cb-tooltip-border: #E6E2DA;
+  --cb-tooltip-text: #181816;
+  --cb-line-1: #E05A2B;
+  --cb-line-2: #181816;
+  --cb-line-3: #2E7D5B;
+
+  /* Warm Paper & Terracotta (Default Light Editorial Studio) */
+  --color-slate-950: #F6F4F0;
+  --color-slate-900: #FFFFFF;
+  --color-slate-800: #E6E2DA;
+  --color-slate-700: #D5CFC4;
+  --color-slate-600: #B8B1A5;
+  --color-slate-500: #8C877E;
+  --color-slate-400: #706C64;
+  --color-slate-300: #4A4843;
+  --color-slate-200: #2E2D2A;
+  --color-slate-100: #181816;
+  --color-slate-50: #181816;
+
+  /* Terracotta primary accent */
+  --color-emerald-500: #E05A2B;
+  --color-emerald-400: #C94B20;
+  --color-emerald-300: #B53E16;
+  --color-emerald-200: #9A3210;
+
+  /* Sage Green secondary accent */
+  --color-lime-400: #2E7D5B;
+  --color-lime-500: #25684B;
+
+  /* High-contrast editorial semantic tones on light surfaces */
+  --color-amber-300: #B45309;
+  --color-amber-400: #D97706;
+  --color-amber-500: #D97706;
+  --color-amber-200: #92400E;
+  --color-sky-300: #0369A1;
+  --color-sky-400: #0284C7;
+  --color-sky-500: #0284C7;
+  --color-indigo-300: #4338CA;
+  --color-indigo-400: #4F46E5;
+  --color-indigo-500: #4F46E5;
+  --color-violet-300: #6D28D9;
+  --color-violet-400: #7C3AED;
+  --color-rose-300: #BE123C;
+  --color-rose-400: #E11D48;
+  --color-rose-200: #9F1239;
+}
+
+:root[data-theme="dark"] {
   color-scheme: dark;
+  --cb-canvas: #1E1F22;
+  --cb-chart-grid: #383A40;
+  --cb-chart-tick: #949BA4;
+  --cb-chart-axis: #4E5058;
+  --cb-tooltip-bg: #1E1F22;
+  --cb-tooltip-border: #4E5058;
+  --cb-tooltip-text: #F2F3F5;
+  --cb-line-1: #57F287;
+  --cb-line-2: #FEE75C;
+  --cb-line-3: #5865F2;
+
+  /* Discord Default Dark Theme */
+  --color-slate-950: #1E1F22;
+  --color-slate-900: #2B2D31;
+  --color-slate-800: #383A40;
+  --color-slate-700: #4E5058;
+  --color-slate-600: #5C5F66;
+  --color-slate-500: #80848E;
+  --color-slate-400: #949BA4;
+  --color-slate-300: #B5BAC1;
+  --color-slate-200: #DBDEE1;
+  --color-slate-100: #F2F3F5;
+  --color-slate-50: #FFFFFF;
+
+  /* Discord Green & Blurple Accents */
+  --color-emerald-500: #23A55A;
+  --color-emerald-400: #3BA55D;
+  --color-emerald-300: #57F287;
+  --color-emerald-200: #A6F7BD;
+  --color-lime-400: #57F287;
+  --color-lime-500: #23A55A;
+
+  --color-amber-300: #FEE75C;
+  --color-amber-400: #F0B232;
+  --color-amber-500: #F0B232;
+  --color-amber-200: #FEF3A5;
+  --color-sky-300: #7983F5;
+  --color-sky-400: #5865F2;
+  --color-sky-500: #5865F2;
+  --color-indigo-300: #949CF7;
+  --color-indigo-400: #7983F5;
+  --color-indigo-500: #5865F2;
+  --color-violet-300: #C084FC;
+  --color-violet-400: #A855F7;
+  --color-rose-300: #F23F43;
+  --color-rose-400: #ED4245;
+  --color-rose-200: #FDA4AF;
+}
+
+/* Keep modal backdrops dimmed in Warm Paper light mode */
+:root:not([data-theme="dark"]) .fixed.inset-0.backdrop-blur-sm {
+  background-color: rgba(24, 24, 22, 0.45);
 }
 
 html,
@@ -11,8 +117,8 @@ body {
 
 body {
   margin: 0;
-  background-color: #020617;
-  color: #f1f5f9;
+  background-color: var(--cb-canvas);
+  color: var(--color-slate-100);
   font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
     'Helvetica Neue', Arial, sans-serif;
   -webkit-font-smoothing: antialiased;

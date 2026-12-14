@@ -69,6 +69,7 @@ export const DEFAULT_STATE = {
     xpToNextLevel: 200,
     streakWeeks: 0,
     unit: 'kg',
+    theme: 'light',
     currentWeight: 73,
     goalWeight: 75,
     goal: 'Consistent Strength Progression',
@@ -413,6 +414,22 @@ export function AppStateProvider({ children }) {
   useEffect(() => {
     saveState(state);
   }, [state]);
+
+  useEffect(() => {
+    const theme = state.userProfile?.theme === 'dark' ? 'dark' : 'light';
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.theme = theme;
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) {
+        meta.setAttribute('content', theme === 'dark' ? '#1E1F22' : '#F6F4F0');
+      }
+    }
+    try {
+      window.localStorage.setItem('cb_theme', theme);
+    } catch {
+      /* no-op */
+    }
+  }, [state.userProfile?.theme]);
 
   const markDirty = useCallback((dirty) => {
     try {

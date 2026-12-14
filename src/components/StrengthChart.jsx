@@ -81,28 +81,29 @@ export default function StrengthChart({ history, unit = 'kg' }) {
           <div className="mt-2 h-56">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={data} margin={{ top: 8, right: 8, left: -14, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--cb-chart-grid)" />
                 <XAxis
                   dataKey="label"
-                  tick={{ fill: '#64748b', fontSize: 11 }}
-                  axisLine={{ stroke: '#334155' }}
+                  tick={{ fill: 'var(--cb-chart-tick)', fontSize: 11 }}
+                  axisLine={{ stroke: 'var(--cb-chart-axis)' }}
                   tickLine={false}
                 />
                 <YAxis
                   domain={['auto', 'auto']}
-                  tick={{ fill: '#64748b', fontSize: 11 }}
+                  tick={{ fill: 'var(--cb-chart-tick)', fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
                   width={44}
                 />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#0f172a',
-                    border: '1px solid #334155',
+                    backgroundColor: 'var(--cb-tooltip-bg)',
+                    border: '1px solid var(--cb-tooltip-border)',
                     borderRadius: 12,
                     fontSize: 12,
+                    color: 'var(--cb-tooltip-text)',
                   }}
-                  labelStyle={{ color: '#e2e8f0' }}
+                  labelStyle={{ color: 'var(--cb-tooltip-text)' }}
                   formatter={(value, name) => [
                     `${value} ${unit}`,
                     LIFT_SHORT[name] || name,
@@ -110,7 +111,7 @@ export default function StrengthChart({ history, unit = 'kg' }) {
                 />
                 <Legend
                   formatter={(value) => (
-                    <span style={{ color: '#94a3b8', fontSize: 11 }}>
+                    <span style={{ color: 'var(--cb-chart-tick)', fontSize: 11 }}>
                       {LIFT_SHORT[value] || value}
                     </span>
                   )}
