@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAppState } from '../context/AppStateContext.jsx';
 import { isFirebaseConfigured } from '../services/firebase.js';
@@ -154,6 +154,43 @@ export default function FriendsActivityFeed({ fullView = false }) {
     };
   }, [uid, isOnline, fetchLimit]);
 
+  const combinedItems = useMemo(() => {
+    if (!uid) return items;
+    const ownProfile = state?.userProfile || {};
+    const ownWorkouts = Array.isArray(state?.workoutHistory) ? state.workoutHistory : [];
+    const ownFriendObj = {
+      uid,
+      displayName: authUser?.displayName || ownProfile.displayName || 'You',
+      handle: ownProfile.handle || '',
+      photoURL: authUser?.photoURL || ownProfile.photoURL || null,
+      unit: ownProfile.unit || 'kg',
+      rankTier: ownProfile.rankTier || null,
+      rankTierIndex: ownProfile.rankTierIndex ?? 0,
+      rankUpdatedAt: ownProfile.rankUpdatedAt || null,
+      privacy: { hideWorkouts: false, hidePRs: false },
+    };
+
+    const ownMilestones =
+      ownWorkouts.length > 0
+        ? buildFriendActivityMilestones({
+            friends: [ownFriendObj],
+            workoutsByUid: { [uid]: ownWorkouts },
+            viewerUid: uid,
+            limitCount: fetchLimit,
+          })
+        : [];
+
+    const byId = new Map();
+    for (const item of [...items, ...ownMilestones]) {
+      if (item?.id && !byId.has(item.id)) {
+        byId.set(item.id, item);
+      }
+    }
+    return Array.from(byId.values())
+      .sort((a, b) => (Number(b?.createdAt) || 0) - (Number(a?.createdAt) || 0))
+      .slice(0, fetchLimit);
+  }, [items, state?.userProfile, state?.workoutHistory, uid, authUser?.displayName, authUser?.photoURL, fetchLimit]);
+
   const handleToggleKudo = async (item, emoji) => {
     if (!uid || !isOnline || !isFirebaseConfigured || !item?.id) return;
 
@@ -218,45 +255,6 @@ export default function FriendsActivityFeed({ fullView = false }) {
   }
 
   const showOfflineBanner = !isOnline || isCachedFallback;
-
-  const combinedItems = React.useMemo(() => {
-    const ownProfile = state?.userProfile || {};
-    const ownWorkouts = Array.isArray(state?.workoutHistory) ? state.workoutHistory : [];
-    const ownUid = uid || 'local-user';
-    const ownFriendObj = {
-      uid: ownUid,
-      displayName:
-        authUser?.displayName || ownProfile.displayName || 'You',
-      handle: ownProfile.handle || '',
-      photoURL: authUser?.photoURL || ownProfile.photoURL || null,
-      unit: ownProfile.unit || 'kg',
-      rankTier: ownProfile.rankTier || null,
-      rankTierIndex: ownProfile.rankTierIndex ?? 0,
-      rankUpdatedAt: ownProfile.rankUpdatedAt || null,
-      privacy: { hideWorkouts: false, hidePRs: false },
-    };
-
-    const ownMilestones =
-      ownWorkouts.length > 0
-        ? buildFriendActivityMilestones({
-            friends: [ownFriendObj],
-            workoutsByUid: { [ownUid]: ownWorkouts },
-            viewerUid: ownUid,
-            limitCount: fetchLimit,
-          })
-        : [];
-
-    const byId = new Map();
-    for (const item of [...items, ...ownMilestones]) {
-      if (item?.id && !byId.has(item.id)) {
-        byId.set(item.id, item);
-      }
-    }
-    return Array.from(byId.values())
-      .sort((a, b) => (Number(b?.createdAt) || 0) - (Number(a?.createdAt) || 0))
-      .slice(0, fetchLimit);
-  }, [items, state?.userProfile, state?.workoutHistory, uid, authUser?.displayName, authUser?.photoURL, fetchLimit]);
-
   const visibleItems = combinedItems.filter(
     (item) => !fullView || typeFilter === 'all' || item?.milestoneType === typeFilter
   );
