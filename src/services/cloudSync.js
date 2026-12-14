@@ -356,3 +356,59 @@ export async function fetchCommunityExercises() {
     return [];
   }
 }
+
+/**
+ * Fallback: discover custom exercise names from accepted friends' logged workouts
+ * so exercises logged before the communityExercises update appear immediately.
+ */
+export async function fetchFriendLoggedExercises(uid) {
+  if (!isFirebaseConfigured || !firebaseDb || !uid) return [];
+  try {
+    const fsSnap = await getDocs(
+      query(collection(firebaseDb, 'friendships'), where('uids', 'array-contains', uid), limit(15))
+    );
+    const friendUids = [];
+    for (const d of fsSnap.docs) {
+      const uids = d.data()?.uids;
+      if (Array.isArray(uids)) {
+        const other = uids.find((id) => id && id !== uid);
+        if (other) friendUids.push(other);
+      }
+    }
+    if (friendUids.length === 0) return [];
+
+    const snaps = await Promise.all(
+      friendUids.slice(0, 10).map((fUid) =>
+        getDocs(query(collection(firebaseDb, 'workouts'), where('uid', '==', fUid), limit(15))).catch(
+          () => null
+        )
+      )
+    );
+
+    const discovered = [];
+    for (const snap of snaps) {
+      if (!snap) continue;
+      for (const docSnap of snap.docs) {
+        const sess = docSnap.data();
+        if (sess?.hiddenFromFriends) continue;
+        for (const ex of sess?.exercises || []) {
+          if (!ex?.name) continue;
+          discovered.push({
+            name: String(ex.name).trim(),
+            type: ex.type || 'compound',
+            equipment: ex.equipment || 'Other',
+            primaryMuscles: Array.isArray(ex.primaryMuscles) && ex.primaryMuscles.length
+              ? ex.primaryMuscles
+              : ['Other'],
+            isCustom: true,
+            community: true,
+          });
+        }
+      }
+    }
+    return discovered;
+  } catch (err) {
+    console.warn('fetchFriendLoggedExercises failed:', err);
+    return [];
+  }
+}

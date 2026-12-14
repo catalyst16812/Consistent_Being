@@ -44,6 +44,7 @@ import {
   deleteWeightEntryFromCloud,
   deleteWorkoutsFromCloud,
   fetchCommunityExercises,
+  fetchFriendLoggedExercises,
   publishCommunityExercise,
   pullCloudState,
   pushFullStateToCloud,
@@ -1694,7 +1695,10 @@ export function AppStateProvider({ children }) {
   useEffect(() => {
     if (!authUser?.uid || !isOnline || !isFirebaseConfigured) return;
     let cancelled = false;
-    fetchCommunityExercises().then(async (list) => {
+    Promise.all([
+      fetchCommunityExercises(),
+      fetchFriendLoggedExercises(authUser.uid),
+    ]).then(async ([list, friendLogged]) => {
       if (cancelled) return;
       const remoteList = Array.isArray(list) ? list : [];
       const remoteKeys = new Set(remoteList.map((e) => normalizeExerciseKey(e?.name)));
@@ -1716,6 +1720,12 @@ export function AppStateProvider({ children }) {
         );
         for (const ex of missing) {
           merged.push({ ...ex, community: true });
+        }
+      }
+      for (const fEx of Array.isArray(friendLogged) ? friendLogged : []) {
+        const key = normalizeExerciseKey(fEx?.name);
+        if (key && !merged.some((m) => normalizeExerciseKey(m?.name) === key)) {
+          merged.push(fEx);
         }
       }
 
