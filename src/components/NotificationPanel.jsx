@@ -10,7 +10,26 @@ import { listUserChallenges } from '../services/challengeService.js';
 import { todayISO } from '../utils/dates.js';
 
 const XP_NOTIFS_KEY = 'cb_xp_notifications';
+const DISMISSED_CHALLENGES_KEY = 'cb_dismissed_challenge_notifs';
 const LAST_SEEN_KEY = 'cb_notif_last_seen';
+
+function loadDismissedChallenges() {
+  try {
+    const raw = localStorage.getItem(DISMISSED_CHALLENGES_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveDismissedChallenges(ids) {
+  try {
+    localStorage.setItem(DISMISSED_CHALLENGES_KEY, JSON.stringify(ids.slice(-50)));
+  } catch {
+    // ignore
+  }
+}
 
 function loadXpNotifs() {
   try {
@@ -61,6 +80,7 @@ export default function NotificationPanel() {
   const { authUser, isOnline, isFirebaseConfigured, lastXpEvent } = useAppState();
   const [open, setOpen] = useState(false);
   const [xpNotifs, setXpNotifs] = useState(() => loadXpNotifs());
+  const [dismissedChallengeIds, setDismissedChallengeIds] = useState(() => loadDismissedChallenges());
   const [lastSeenAt, setLastSeenAt] = useState(() => getLastSeen());
   const [incomingRequests, setIncomingRequests] = useState([]);
   const [invitedChallenges, setInvitedChallenges] = useState([]);
@@ -117,11 +137,16 @@ export default function NotificationPanel() {
     refreshSocial();
   }, [refreshSocial]);
 
+  const visibleChallenges = useMemo(
+    () => invitedChallenges.filter((c) => !dismissedChallengeIds.includes(c.id)),
+    [invitedChallenges, dismissedChallengeIds]
+  );
+
   const unreadCount = useMemo(() => {
     const unreadXp = xpNotifs.filter((n) => (n.ts || 0) > lastSeenAt).length;
-    const unreadCh = invitedChallenges.filter((c) => (c.createdAt || 0) > lastSeenAt).length;
+    const unreadCh = visibleChallenges.filter((c) => (c.createdAt || 0) > lastSeenAt).length;
     return unreadXp + incomingRequests.length + unreadCh;
-  }, [xpNotifs, invitedChallenges, incomingRequests.length, lastSeenAt]);
+  }, [xpNotifs, visibleChallenges, incomingRequests.length, lastSeenAt]);
 
   const handleToggle = () => {
     const nextOpen = !open;
@@ -159,6 +184,23 @@ export default function NotificationPanel() {
   const handleClearXp = () => {
     setXpNotifs([]);
     saveXpNotifs([]);
+  };
+
+  const handleDismissXp = (id) => {
+    setXpNotifs((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      saveXpNotifs(next);
+      return next;
+    });
+  };
+
+  const handleDismissChallenge = (challengeId) => {
+    setDismissedChallengeIds((prev) => {
+      if (prev.includes(challengeId)) return prev;
+      const next = [...prev, challengeId];
+      saveDismissedChallenges(next);
+      return next;
+    });
   };
 
   return (
@@ -250,25 +292,38 @@ export default function NotificationPanel() {
               )}
 
               {/* Challenges Added To */}
-              {invitedChallenges.length > 0 && (
+              {visibleChallenges.length > 0 && (
                 <div className="space-y-1.5">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-sky-400">
                     Active Challenges Added To
                   </p>
-                  {invitedChallenges.map((c) => (
-                    <Link
+                  {visibleChallenges.map((c) => (
+                    <div
                       key={c.id}
-                      to="/social"
-                      onClick={() => setOpen(false)}
-                      className="block rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2 hover:border-sky-500/40"
+                      className="flex items-start justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2 hover:border-sky-500/40"
                     >
-                      <p className="truncate text-xs font-bold text-slate-100">
-                        🏆 {c.title || 'Challenge'}
-                      </p>
-                      <p className="text-[10px] text-slate-400">
-                        {c.scope === '1v1' ? '1v1 Duel' : 'Group Challenge'} · Ends {c.endDate}
-                      </p>
-                    </Link>
+                      <Link
+                        to="/social"
+                        onClick={() => setOpen(false)}
+                        className="min-w-0 flex-1"
+                      >
+                        <p className="truncate text-xs font-bold text-slate-100">
+                          🏆 {c.title || 'Challenge'}
+                        </p>
+                        <p className="text-[10px] text-slate-400">
+                          {c.scope === '1v1' ? '1v1 Duel' : 'Group Challenge'} · Ends {c.endDate}
+                        </p>
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => handleDismissChallenge(c.id)}
+                        aria-label="Dismiss notification"
+                        title="Dismiss"
+                        className="shrink-0 rounded-md px-1.5 py-0.5 text-xs font-bold text-slate-500 hover:bg-slate-800 hover:text-slate-200"
+                      >
+                        ✕
+                      </button>
+                    </div>
                   ))}
                 </div>
               )}
@@ -300,13 +355,24 @@ export default function NotificationPanel() {
                       key={item.id}
                       className="rounded-xl border border-emerald-500/25 bg-slate-950/70 px-3 py-2"
                     >
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-black text-emerald-300">
                           +{item.total} XP earned
                         </span>
-                        <span className="text-[10px] text-slate-500">
-                          {formatTimeAgo(item.ts)}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[10px] text-slate-500">
+                            {formatTimeAgo(item.ts)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleDismissXp(item.id)}
+                            aria-label="Dismiss notification"
+                            title="Dismiss"
+                            className="rounded-md px-1.5 py-0.5 text-xs font-bold text-slate-500 hover:bg-slate-800 hover:text-slate-200"
+                          >
+                            ✕
+                          </button>
+                        </div>
                       </div>
                       <ul className="mt-1 space-y-0.5">
                         {(item.lines || []).map((line, i) => (
