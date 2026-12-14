@@ -7,6 +7,7 @@ import {
   toggleMilestoneKudos,
 } from '../services/feedService.js';
 import {
+  buildFriendActivityMilestones,
   FEED_KUDO_EMOJIS,
   loadCachedFeed,
   MAX_DASHBOARD_FEED_ITEMS,
@@ -92,7 +93,7 @@ function FriendFeedAvatar({ displayName = 'L', photoURL = null, rankOrTier = 0 }
 }
 
 export default function FriendsActivityFeed({ fullView = false }) {
-  const { authUser, isOnline } = useAppState();
+  const { state, authUser, isOnline } = useAppState();
   const uid = authUser?.uid || null;
 
   const pageSize = fullView ? 15 : MAX_DASHBOARD_FEED_ITEMS;
@@ -217,9 +218,48 @@ export default function FriendsActivityFeed({ fullView = false }) {
   }
 
   const showOfflineBanner = !isOnline || isCachedFallback;
-  const visibleItems = items
-    .slice(0, fetchLimit)
-    .filter((item) => !fullView || typeFilter === 'all' || item?.type === typeFilter);
+
+  const combinedItems = React.useMemo(() => {
+    const ownProfile = state?.userProfile || {};
+    const ownWorkouts = Array.isArray(state?.workoutHistory) ? state.workoutHistory : [];
+    const ownUid = uid || 'local-user';
+    const ownFriendObj = {
+      uid: ownUid,
+      displayName:
+        authUser?.displayName || ownProfile.displayName || 'You',
+      handle: ownProfile.handle || '',
+      photoURL: authUser?.photoURL || ownProfile.photoURL || null,
+      unit: ownProfile.unit || 'kg',
+      rankTier: ownProfile.rankTier || null,
+      rankTierIndex: ownProfile.rankTierIndex ?? 0,
+      rankUpdatedAt: ownProfile.rankUpdatedAt || null,
+      privacy: { hideWorkouts: false, hidePRs: false },
+    };
+
+    const ownMilestones =
+      ownWorkouts.length > 0
+        ? buildFriendActivityMilestones({
+            friends: [ownFriendObj],
+            workoutsByUid: { [ownUid]: ownWorkouts },
+            viewerUid: ownUid,
+            limitCount: fetchLimit,
+          })
+        : [];
+
+    const byId = new Map();
+    for (const item of [...items, ...ownMilestones]) {
+      if (item?.id && !byId.has(item.id)) {
+        byId.set(item.id, item);
+      }
+    }
+    return Array.from(byId.values())
+      .sort((a, b) => (Number(b?.createdAt) || 0) - (Number(a?.createdAt) || 0))
+      .slice(0, fetchLimit);
+  }, [items, state?.userProfile, state?.workoutHistory, uid, authUser?.displayName, authUser?.photoURL, fetchLimit]);
+
+  const visibleItems = combinedItems.filter(
+    (item) => !fullView || typeFilter === 'all' || item?.milestoneType === typeFilter
+  );
   const canLoadMore = fullView && isOnline && items.length >= fetchLimit && fetchLimit < 60;
 
   return (
