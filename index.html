@@ -3,17 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#F6F4F0" />
+    <meta name="theme-color" content="#1E1F22" />
     <script>
       (function () {
         try {
           var t = localStorage.getItem('cb_theme');
-          if (t === 'dark') {
-            document.documentElement.dataset.theme = 'dark';
-            var m = document.querySelector('meta[name="theme-color"]');
-            if (m) m.setAttribute('content', '#1E1F22');
-          } else {
+          if (t === 'light') {
             document.documentElement.dataset.theme = 'light';
+            var m = document.querySelector('meta[name="theme-color"]');
+            if (m) m.setAttribute('content', '#F6F4F0');
+          } else {
+            document.documentElement.dataset.theme = 'dark';
           }
         } catch (e) {}
       })();
@@ -29,7 +29,7 @@
     <meta name="apple-mobile-web-app-title" content="Consistent Being" />
     <title>Consistent Being</title>
   </head>
-  <body style="background-color: var(--cb-canvas, #F6F4F0)">
+  <body style="background-color: var(--cb-canvas, #1E1F22)">
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

@@ -25,7 +25,7 @@ export default function SettingsView() {
   } = usePwaInstall();
 
   const unit = state.userProfile?.unit || 'kg';
-  const theme = state.userProfile?.theme === 'dark' ? 'dark' : 'light';
+  const theme = state.userProfile?.theme === 'light' ? 'light' : 'dark';
   const goal = state.userProfile?.goal || '';
   const activeSplitKey = state.userProfile?.activeSplitKey || 'preset-pplul';
   const customSplit = state.userProfile?.customSplit;
@@ -50,7 +50,7 @@ export default function SettingsView() {
           <div>
             <h2 className="text-sm font-bold text-slate-200">Appearance</h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              {theme === 'dark' ? 'Discord Dark active' : 'Warm Paper & Terracotta (Default)'}
+              {theme === 'dark' ? 'Discord Dark (Default)' : 'Warm Paper & Terracotta'}
             </p>
           </div>
           <span className="rounded-full border border-slate-700 bg-slate-800 px-2.5 py-0.5 text-[10px] font-bold text-slate-300">
@@ -221,8 +221,8 @@ export default function SettingsView() {
           </label>
           <input
             type="text"
-            value={goal}
-            placeholder="e.g. 75 kg bodyweight · Bench 80 kg × 6"
+            value={goal === 'Consistent Strength Progression' ? '' : goal}
+            placeholder="Leave blank for random daily motivation banner"
             onChange={(e) => updateProfile({ goal: e.target.value })}
             className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
           />

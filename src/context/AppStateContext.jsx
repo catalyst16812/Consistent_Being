@@ -69,10 +69,10 @@ export const DEFAULT_STATE = {
     xpToNextLevel: 200,
     streakWeeks: 0,
     unit: 'kg',
-    theme: 'light',
+    theme: 'dark',
     currentWeight: 73,
     goalWeight: 75,
-    goal: 'Consistent Strength Progression',
+    goal: '',
     bio: '',
     primaryGoal: '',
     pinnedPRs: [],
@@ -416,12 +416,12 @@ export function AppStateProvider({ children }) {
   }, [state]);
 
   useEffect(() => {
-    const theme = state.userProfile?.theme === 'dark' ? 'dark' : 'light';
+    const theme = state.userProfile?.theme === 'light' ? 'light' : 'dark';
     if (typeof document !== 'undefined') {
       document.documentElement.dataset.theme = theme;
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) {
-        meta.setAttribute('content', theme === 'dark' ? '#1E1F22' : '#F6F4F0');
+        meta.setAttribute('content', theme === 'light' ? '#F6F4F0' : '#1E1F22');
       }
     }
     try {

@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useAppState } from '../context/AppStateContext.jsx';
 import { todayISO, weekStartISO, addDaysISO, formatLong } from '../utils/dates.js';
+import { getSessionMotivationBanner } from '../data/motivationBanners.js';
 import LevelProgress from './LevelProgress.jsx';
 import WeeklyHeatmap from './WeeklyHeatmap.jsx';
 import StrengthChart from './StrengthChart.jsx';
@@ -30,7 +31,11 @@ export default function DashboardView() {
   const splitTargetDays = activeSplit?.length || 5;
   const today = todayISO();
   const unit = state.userProfile?.unit || 'kg';
-  const goal = state.userProfile?.goal || 'Consistent Strength Progression';
+  const rawGoal = String(state.userProfile?.goal || '').trim();
+  const goal =
+    rawGoal && rawGoal !== 'Consistent Strength Progression'
+      ? rawGoal
+      : getSessionMotivationBanner();
 
   const stats = useMemo(() => {
     const weekStart = weekStartISO(today);

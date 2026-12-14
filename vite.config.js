@@ -16,8 +16,8 @@ export default defineConfig({
         short_name: 'Consistent Being',
         description:
           'Track strength progression, 5-day split consistency and XP leveling — fully offline.',
-        theme_color: '#F6F4F0',
-        background_color: '#F6F4F0',
+        theme_color: '#1E1F22',
+        background_color: '#1E1F22',
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',
