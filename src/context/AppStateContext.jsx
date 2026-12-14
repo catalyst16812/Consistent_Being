@@ -1694,11 +1694,35 @@ export function AppStateProvider({ children }) {
   useEffect(() => {
     if (!authUser?.uid || !isOnline || !isFirebaseConfigured) return;
     let cancelled = false;
-    fetchCommunityExercises().then((list) => {
-      if (cancelled || !Array.isArray(list) || list.length === 0) return;
-      setCommunityExercises(list);
+    fetchCommunityExercises().then(async (list) => {
+      if (cancelled) return;
+      const remoteList = Array.isArray(list) ? list : [];
+      const remoteKeys = new Set(remoteList.map((e) => normalizeExerciseKey(e?.name)));
+      const localCustom = Array.isArray(stateRef.current?.customExercises)
+        ? stateRef.current.customExercises
+        : [];
+      const displayName =
+        stateRef.current?.userProfile?.displayName || authUser.displayName || '';
+
+      const missing = localCustom.filter((ex) => {
+        const key = normalizeExerciseKey(ex?.name);
+        return key && !remoteKeys.has(key);
+      });
+
+      const merged = [...remoteList];
+      if (missing.length > 0) {
+        await Promise.all(
+          missing.map((ex) => publishCommunityExercise(authUser.uid, displayName, ex))
+        );
+        for (const ex of missing) {
+          merged.push({ ...ex, community: true });
+        }
+      }
+
+      if (cancelled || merged.length === 0) return;
+      setCommunityExercises(merged);
       try {
-        localStorage.setItem('cb_community_exercises', JSON.stringify(list));
+        localStorage.setItem('cb_community_exercises', JSON.stringify(merged));
       } catch {
         // ignore storage quota errors
       }
@@ -1706,7 +1730,7 @@ export function AppStateProvider({ children }) {
     return () => {
       cancelled = true;
     };
-  }, [authUser?.uid, isOnline]);
+  }, [authUser?.uid, isOnline, state.customExercises?.length]);
 
   const allExercises = useMemo(() => {
     const base = [...EXERCISE_DATABASE, ...(state.customExercises || [])];
