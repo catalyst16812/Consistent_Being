@@ -117,6 +117,17 @@ export async function createChallenge(creatorUidOrParams, payload = {}, context 
     const targetValue = Math.max(1, Number(effectivePayload.targetValue) || 1);
     const exerciseName =
       type === 'exercise_pr' ? String(effectivePayload.exerciseName || '').trim() : null;
+    const validMetrics = ['weight', 'reps', 'both', 'e1rm'];
+    const metric =
+      type === 'exercise_pr' && validMetrics.includes(effectivePayload.metric)
+        ? effectivePayload.metric
+        : type === 'exercise_pr'
+          ? 'weight'
+          : null;
+    const targetReps =
+      type === 'exercise_pr' && metric === 'both'
+        ? Math.max(1, Math.round(Number(effectivePayload.targetReps) || 1))
+        : null;
 
     if (type === 'exercise_pr' && !exerciseName) {
       return { ok: false, reason: 'Select an exercise for an Exercise PR challenge.' };
@@ -310,6 +321,8 @@ export async function createChallenge(creatorUidOrParams, payload = {}, context 
       scope,
       groupId,
       exerciseName,
+      metric,
+      targetReps,
       unit,
       startDate,
       endDate,

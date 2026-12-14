@@ -145,9 +145,32 @@ export function computeChallengeProgress(challenge, userState) {
     case 'exercise_pr': {
       const targetExercise = challenge?.exerciseName || '';
       const challengeUnit = challenge?.unit || 'kg';
-      const metric = challenge?.metric === 'e1rm' ? 'e1rm' : 'weight';
+      const rawMetric = challenge?.metric;
+      const metric =
+        rawMetric === 'e1rm' || rawMetric === 'reps' || rawMetric === 'both'
+          ? rawMetric
+          : 'weight';
 
       let maxRaw = 0;
+      if (metric === 'reps') {
+        for (const session of workouts) {
+          if (!inRange(session?.date)) continue;
+          const exercises = Array.isArray(session?.exercises) ? session.exercises : [];
+          for (const ex of exercises) {
+            if (!sameExerciseName(ex?.name, targetExercise)) continue;
+            const sets = Array.isArray(ex?.sets) ? ex.sets : [];
+            for (const set of sets) {
+              const r = Number(set?.reps) || 0;
+              if (r <= 0) continue;
+              if (r > maxRaw) maxRaw = r;
+            }
+          }
+        }
+        currentValue = Math.round(maxRaw);
+        break;
+      }
+
+      const minReps = metric === 'both' ? Math.max(1, Number(challenge?.targetReps) || 1) : 0;
       for (const session of workouts) {
         if (!inRange(session?.date)) continue;
         const exercises = Array.isArray(session?.exercises) ? session.exercises : [];
@@ -158,6 +181,7 @@ export function computeChallengeProgress(challenge, userState) {
             const w = Number(set?.weight) || 0;
             const r = Number(set?.reps) || 0;
             if (w <= 0) continue;
+            if (metric === 'both' && r < minReps) continue;
             const val = metric === 'e1rm' ? calculateE1RM(w, r) : w;
             if (val > maxRaw) maxRaw = val;
           }
@@ -532,6 +556,8 @@ export function buildRematchDraft(
     scope,
     groupId,
     exerciseName: type === 'exercise_pr' ? src.exerciseName || null : null,
+    metric: type === 'exercise_pr' ? src.metric || 'weight' : null,
+    targetReps: type === 'exercise_pr' && src.metric === 'both' ? Math.max(1, Number(src.targetReps) || 1) : null,
     unit: src.unit || 'kg',
     targetValue: Math.max(1, Number(src.targetValue) || 1),
     startDate: finalStartDate,

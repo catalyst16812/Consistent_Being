@@ -85,6 +85,8 @@ export default function ChallengePanel({
   const [type, setType] = useState('consistency_days');
   const [title, setTitle] = useState('');
   const [exerciseName, setExerciseName] = useState('Flat Barbell Bench Press');
+  const [prMetric, setPrMetric] = useState('weight'); // 'weight' | 'reps' | 'both'
+  const [targetReps, setTargetReps] = useState(10);
   const [targetValue, setTargetValue] = useState(10);
   const [startDate, setStartDate] = useState(() => todayISO());
   const [endDate, setEndDate] = useState(() => addDaysISO(todayISO(), 14));
@@ -208,6 +210,8 @@ export default function ChallengePanel({
     setType('consistency_days');
     setTitle('');
     setExerciseName('Flat Barbell Bench Press');
+    setPrMetric('weight');
+    setTargetReps(10);
     setTargetValue(TYPE_META.consistency_days.defaultTarget);
     setStartDate(today);
     setEndDate(addDaysISO(today, 14));
@@ -382,6 +386,8 @@ export default function ChallengePanel({
           scope,
           groupId: scope === 'group' && groupId ? groupId : null,
           exerciseName: type === 'exercise_pr' ? exerciseName : null,
+          metric: type === 'exercise_pr' ? prMetric : null,
+          targetReps: type === 'exercise_pr' && prMetric === 'both' ? Math.max(1, Number(targetReps) || 1) : null,
           unit,
           targetValue: Number(targetValue) || 1,
           startDate,
@@ -441,6 +447,8 @@ export default function ChallengePanel({
     setType(draft.type);
     setTitle(draft.title);
     if (draft.exerciseName) setExerciseName(draft.exerciseName);
+    setPrMetric(draft.metric || 'weight');
+    setTargetReps(draft.targetReps || 10);
     setTargetValue(draft.targetValue);
     setStartDate(draft.startDate);
     setEndDate(draft.endDate);
@@ -989,20 +997,51 @@ export default function ChallengePanel({
             </label>
 
             {type === 'exercise_pr' && (
-              <label className="block space-y-1">
-                <span className="text-[11px] font-bold text-slate-400">Target Exercise</span>
-                <select
-                  value={exerciseName}
-                  onChange={(e) => setExerciseName(e.target.value)}
-                  className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
-                >
-                  {exerciseOptions.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className="space-y-2.5">
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-bold text-slate-400">Target Exercise</span>
+                  <select
+                    value={exerciseName}
+                    onChange={(e) => setExerciseName(e.target.value)}
+                    className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
+                  >
+                    {exerciseOptions.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <div className="space-y-1">
+                  <span className="text-[11px] font-bold text-slate-400">Track PR By</span>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[
+                      { id: 'weight', label: 'Weight' },
+                      { id: 'reps', label: 'Reps' },
+                      { id: 'both', label: 'Weight + Reps' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setPrMetric(opt.id);
+                          if (opt.id === 'reps' && Number(targetValue) >= 50) {
+                            setTargetValue(20);
+                          }
+                        }}
+                        className={`rounded-xl border px-2 py-1.5 text-[11px] font-bold transition ${
+                          prMetric === opt.id
+                            ? 'border-emerald-400 bg-emerald-500/20 text-emerald-300'
+                            : 'border-slate-700 bg-slate-800/80 text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
             )}
 
             <label className="block space-y-1">
@@ -1018,7 +1057,11 @@ export default function ChallengePanel({
 
             <label className="block space-y-1">
               <span className="text-[11px] font-bold text-slate-400">
-                Target ({type === 'exercise_pr' ? unit : TYPE_META[type]?.unitLabel || 'goal'})
+                {type === 'exercise_pr' && prMetric === 'reps'
+                  ? 'Target (reps)'
+                  : type === 'exercise_pr' && prMetric === 'both'
+                    ? `Target Weight (${unit})`
+                    : `Target (${type === 'exercise_pr' ? unit : TYPE_META[type]?.unitLabel || 'goal'})`}
                 {isSelectedGroupOwner && teamMode !== 'none' ? ' per member' : ''}
               </span>
               <input
@@ -1030,6 +1073,22 @@ export default function ChallengePanel({
                 className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
               />
             </label>
+
+            {type === 'exercise_pr' && prMetric === 'both' && (
+              <label className="block space-y-1">
+                <span className="text-[11px] font-bold text-slate-400">
+                  Minimum Reps per Set
+                </span>
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={targetReps}
+                  onChange={(e) => setTargetReps(e.target.value)}
+                  className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
+                />
+              </label>
+            )}
 
             {teamMode === 'none' && friends.length > 0 && !rematchMeta && (
               <div className="space-y-1.5">
@@ -1190,7 +1249,14 @@ export default function ChallengePanel({
       ) : (
         filteredChallenges.map((c) => {
           const meta = TYPE_META[c.type] || TYPE_META.total_workouts;
-          const unitDisplay = c.type === 'exercise_pr' ? c.unit || unit : meta.unitLabel;
+          const unitDisplay =
+            c.type === 'exercise_pr'
+              ? c.metric === 'reps'
+                ? 'reps'
+                : c.metric === 'both'
+                  ? `${c.unit || unit} (×${c.targetReps || 1}+ reps)`
+                  : c.unit || unit
+              : meta.unitLabel;
           const participants = (Array.isArray(c.participantUids) ? c.participantUids : [])
             .map((uid) => {
               const p = c.mergedMemberProgress[uid] || {
