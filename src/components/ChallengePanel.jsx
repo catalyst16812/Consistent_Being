@@ -6,11 +6,13 @@ import {
   createChallenge,
   createRematchChallenge,
   joinChallenge,
+  leaveChallenge,
   listUserChallenges,
   listUserGroupOptions,
   syncChallengeProgressForUser,
 } from '../services/challengeService.js';
 import { fetchGroupMembers } from '../services/groupService.js';
+import { listFriends } from '../services/socialService.js';
 import {
   CHALLENGE_TYPES,
   TEAM_BATTLE_MODES,
@@ -98,6 +100,9 @@ export default function ChallengePanel({
   const [bravoMemberUids, setBravoMemberUids] = useState([]);
   const [groupMembers, setGroupMembers] = useState([]);
   const [loadingMembers, setLoadingMembers] = useState(false);
+  const [friends, setFriends] = useState([]);
+  const [selectedFriendUids, setSelectedFriendUids] = useState([]);
+  const [confirmLeaveId, setConfirmLeaveId] = useState(null);
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
@@ -134,12 +139,14 @@ export default function ChallengePanel({
     }
     setLoading(true);
     try {
-      const [groups, list] = await Promise.all([
+      const [groups, list, friendList] = await Promise.all([
         listUserGroupOptions(authUser.uid),
         listUserChallenges(authUser.uid),
+        listFriends(authUser.uid).catch(() => []),
       ]);
       setGroupOptions(groups);
       setChallenges(list);
+      setFriends(Array.isArray(friendList) ? friendList : []);
     } finally {
       setLoading(false);
     }
@@ -212,6 +219,7 @@ export default function ChallengePanel({
     setBravoName('Team Bravo');
     setAlphaMemberUids([]);
     setBravoMemberUids([]);
+    setSelectedFriendUids([]);
   }, []);
 
   const handleTypeChange = (nextType) => {
@@ -384,8 +392,18 @@ export default function ChallengePanel({
           rematchFromChallengeId: rematchMeta?.rematchFromChallengeId || null,
           parentChallengeId: rematchMeta?.parentChallengeId || null,
           roundNumber: rematchMeta?.roundNumber || 1,
-          participantUids: rematchMeta?.participantUids || null,
-          participantMeta: rematchMeta?.participantMeta || null,
+          participantUids:
+            rematchMeta?.participantUids ||
+            (selectedFriendUids.length > 0 ? selectedFriendUids : null),
+          participantMeta:
+            rematchMeta?.participantMeta ||
+            (selectedFriendUids.length > 0
+              ? Object.fromEntries(
+                  friends
+                    .filter((f) => selectedFriendUids.includes(f.uid))
+                    .map((f) => [f.uid, f])
+                )
+              : null),
           teamMode: effectiveTeamMode,
           teams: teamsPayload,
           teamMemberProfiles: effectiveTeamMode !== 'none' ? groupMembers : null,
@@ -475,6 +493,27 @@ export default function ChallengePanel({
         await loadChallenges();
       } else {
         setFeedback({ tone: 'err', text: res.reason || 'Could not launch next week.' });
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleLeave = async (challengeId) => {
+    if (!authUser?.uid || busy) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const res = await leaveChallenge(challengeId, authUser.uid);
+      if (res.ok) {
+        setConfirmLeaveId(null);
+        setFeedback({
+          tone: 'ok',
+          text: res.deleted ? 'Challenge deleted (no participants left).' : 'You left the challenge.',
+        });
+        await loadChallenges();
+      } else {
+        setFeedback({ tone: 'err', text: res.reason || 'Could not leave challenge.' });
       }
     } finally {
       setBusy(false);
@@ -992,6 +1031,39 @@ export default function ChallengePanel({
               />
             </label>
 
+            {teamMode === 'none' && friends.length > 0 && !rematchMeta && (
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-bold text-slate-400">
+                  👥 Invite Friends ({scope === '1v1' ? 'Pick 1 opponent' : 'Optional'})
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {friends.map((f) => {
+                    const selected = selectedFriendUids.includes(f.uid);
+                    return (
+                      <button
+                        key={f.uid}
+                        type="button"
+                        onClick={() => {
+                          setSelectedFriendUids((prev) => {
+                            if (prev.includes(f.uid)) return prev.filter((id) => id !== f.uid);
+                            return scope === '1v1' ? [f.uid] : [...prev, f.uid];
+                          });
+                        }}
+                        className={`rounded-xl border px-2.5 py-1 text-[11px] font-bold transition ${
+                          selected
+                            ? 'border-emerald-400 bg-emerald-500/20 text-emerald-300'
+                            : 'border-slate-700 bg-slate-800/80 text-slate-300 hover:border-slate-600'
+                        }`}
+                      >
+                        {selected ? '✓ ' : '+ '}
+                        {f.displayName || (f.handle ? `@${f.handle}` : 'Friend')}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* XP Bounty Selector */}
             <div className="space-y-1">
               <span className="text-[11px] font-bold text-slate-400">
@@ -1343,6 +1415,41 @@ export default function ChallengePanel({
                       );
                     })}
                   </div>
+                </div>
+              )}
+
+              {/* Exit Challenge Action */}
+              {c.isParticipant && (
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  {confirmLeaveId === c.id ? (
+                    <>
+                      <span className="text-[11px] font-semibold text-rose-300">Leave challenge?</span>
+                      <button
+                        type="button"
+                        onClick={() => handleLeave(c.id)}
+                        disabled={busy || !isOnline}
+                        className="rounded-xl border border-rose-500/50 bg-rose-500/20 px-2.5 py-1 text-[11px] font-bold text-rose-200 hover:bg-rose-500/30 disabled:opacity-50"
+                      >
+                        Confirm Exit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmLeaveId(null)}
+                        className="rounded-xl border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-slate-300 hover:bg-slate-700"
+                      >
+                        Cancel
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmLeaveId(c.id)}
+                      disabled={busy || !isOnline}
+                      className="rounded-xl border border-slate-700 bg-slate-800/70 px-2.5 py-1 text-[11px] font-bold text-slate-400 hover:border-rose-500/40 hover:text-rose-300 disabled:opacity-50"
+                    >
+                      Exit Challenge
+                    </button>
+                  )}
                 </div>
               )}
 

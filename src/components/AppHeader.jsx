@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useAppState } from '../context/AppStateContext.jsx';
+import NotificationPanel from './NotificationPanel.jsx';
 
 function getSyncPill({ isOnline, isFirebaseConfigured, authUser, syncStatus }) {
   if (!isOnline || syncStatus === 'offline') {
@@ -105,6 +106,7 @@ export default function AppHeader() {
           >
             {syncPill.label}
           </Link>
+          <NotificationPanel />
           <Link
             to="/settings"
             aria-label="Settings"

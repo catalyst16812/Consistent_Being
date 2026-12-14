@@ -881,3 +881,78 @@ export async function syncChallengeProgressForUser(uid, userState) {
     };
   }
 }
+
+/**
+ * Exit/leave a challenge. Removes the user from participants, metadata, and any team rosters.
+ * If no participants remain, deletes the challenge document.
+ * Offline-safe & non-throwing.
+ */
+export async function leaveChallenge(challengeId, uid) {
+  if (!isFirebaseConfigured || !firebaseDb) {
+    return { ok: false, offline: true, reason: 'Cloud sync is not configured.' };
+  }
+  if (!uid) {
+    return { ok: false, offline: true, reason: 'Sign in required to leave a challenge.' };
+  }
+  if (!isBrowserOnline()) {
+    return { ok: false, offline: true, reason: 'You appear to be offline. Connect to leave a challenge.' };
+  }
+  if (!challengeId) {
+    return { ok: false, reason: 'Invalid challenge ID.' };
+  }
+
+  try {
+    const ref = doc(firebaseDb, 'challenges', challengeId);
+    const result = await runTransaction(firebaseDb, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) {
+        return { ok: false, reason: 'Challenge not found.' };
+      }
+
+      const data = snap.data() || {};
+      const existingUids = Array.isArray(data.participantUids) ? data.participantUids : [];
+      if (!existingUids.includes(uid)) {
+        return { ok: false, reason: 'You are not a participant in this challenge.' };
+      }
+
+      const nextUids = existingUids.filter((id) => id !== uid);
+      if (nextUids.length === 0) {
+        tx.delete(ref);
+        return { ok: true, deleted: true };
+      }
+
+      const nextMeta = { ...(data.participantMeta || {}) };
+      delete nextMeta[uid];
+      const nextProgress = { ...(data.memberProgress || {}) };
+      delete nextProgress[uid];
+
+      const updates = {
+        participantUids: nextUids,
+        participantMeta: nextMeta,
+        memberProgress: nextProgress,
+        updatedAt: Date.now(),
+      };
+
+      if (data.teams && typeof data.teams === 'object') {
+        updates.teams = {
+          alpha: {
+            ...(data.teams.alpha || {}),
+            memberUids: (data.teams.alpha?.memberUids || []).filter((id) => id !== uid),
+          },
+          bravo: {
+            ...(data.teams.bravo || {}),
+            memberUids: (data.teams.bravo?.memberUids || []).filter((id) => id !== uid),
+          },
+        };
+      }
+
+      tx.update(ref, cleanFirestoreObject(updates));
+      return { ok: true, deleted: false };
+    });
+
+    return result;
+  } catch (err) {
+    console.warn('leaveChallenge failed:', err);
+    return { ok: false, reason: err?.message || 'Could not leave challenge.' };
+  }
+}
