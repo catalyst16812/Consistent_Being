@@ -716,19 +716,7 @@ export function AppStateProvider({ children }) {
           userProfile: { ...s.userProfile, ...sanitized, updatedAt: Date.now() },
         };
         runCloudTask((user) => syncProfileToCloud(user.uid, user, nextState));
-        runCloudTask((user) =>
-          publishCommunityExercise(
-            user.uid,
-            nextState.userProfile?.displayName || user.displayName || '',
-            record
-          )
-        );
         return nextState;
-      });
-      setCommunityExercises((prev) => {
-        const key = normalizeExerciseKey(record.name);
-        if (prev.some((e) => normalizeExerciseKey(e?.name) === key)) return prev;
-        return [...prev, { ...record, community: true }];
       });
     },
     [runCloudTask]
@@ -1221,19 +1209,7 @@ export function AppStateProvider({ children }) {
           ),
         };
         runCloudTask((user) => syncProfileToCloud(user.uid, user, nextState));
-        runCloudTask((user) =>
-          publishCommunityExercise(
-            user.uid,
-            nextState.userProfile?.displayName || user.displayName || '',
-            record
-          )
-        );
         return nextState;
-      });
-      setCommunityExercises((prev) => {
-        const key = normalizeExerciseKey(record.name);
-        if (prev.some((e) => normalizeExerciseKey(e?.name) === key)) return prev;
-        return [...prev, { ...record, community: true }];
       });
     },
     [runCloudTask]
@@ -1356,19 +1332,7 @@ export function AppStateProvider({ children }) {
           },
         };
         runCloudTask((user) => syncProfileToCloud(user.uid, user, nextState));
-        runCloudTask((user) =>
-          publishCommunityExercise(
-            user.uid,
-            nextState.userProfile?.displayName || user.displayName || '',
-            record
-          )
-        );
         return nextState;
-      });
-      setCommunityExercises((prev) => {
-        const key = normalizeExerciseKey(record.name);
-        if (prev.some((e) => normalizeExerciseKey(e?.name) === key)) return prev;
-        return [...prev, { ...record, community: true }];
       });
 
       return { ok: true, isFavorite: !exists };
@@ -1390,19 +1354,7 @@ export function AppStateProvider({ children }) {
           },
         };
         runCloudTask((user) => syncProfileToCloud(user.uid, user, nextState));
-        runCloudTask((user) =>
-          publishCommunityExercise(
-            user.uid,
-            nextState.userProfile?.displayName || user.displayName || '',
-            record
-          )
-        );
         return nextState;
-      });
-      setCommunityExercises((prev) => {
-        const key = normalizeExerciseKey(record.name);
-        if (prev.some((e) => normalizeExerciseKey(e?.name) === key)) return prev;
-        return [...prev, { ...record, community: true }];
       });
     },
     [runCloudTask]
@@ -1422,19 +1374,7 @@ export function AppStateProvider({ children }) {
           },
         };
         runCloudTask((user) => syncProfileToCloud(user.uid, user, nextState));
-        runCloudTask((user) =>
-          publishCommunityExercise(
-            user.uid,
-            nextState.userProfile?.displayName || user.displayName || '',
-            record
-          )
-        );
         return nextState;
-      });
-      setCommunityExercises((prev) => {
-        const key = normalizeExerciseKey(record.name);
-        if (prev.some((e) => normalizeExerciseKey(e?.name) === key)) return prev;
-        return [...prev, { ...record, community: true }];
       });
     },
     [runCloudTask]
@@ -1460,19 +1400,7 @@ export function AppStateProvider({ children }) {
           ),
         };
         runCloudTask((user) => syncProfileToCloud(user.uid, user, nextState));
-        runCloudTask((user) =>
-          publishCommunityExercise(
-            user.uid,
-            nextState.userProfile?.displayName || user.displayName || '',
-            record
-          )
-        );
         return nextState;
-      });
-      setCommunityExercises((prev) => {
-        const key = normalizeExerciseKey(record.name);
-        if (prev.some((e) => normalizeExerciseKey(e?.name) === key)) return prev;
-        return [...prev, { ...record, community: true }];
       });
     },
     [runCloudTask]
