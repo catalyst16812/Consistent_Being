@@ -70,7 +70,10 @@ export default function AppHeader() {
   });
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-800 bg-slate-950/95 px-4 py-2.5 backdrop-blur">
+    <header
+      className="sticky top-0 z-30 border-b border-slate-800 bg-slate-950/95 px-4 pb-2.5 backdrop-blur"
+      style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.625rem)' }}
+    >
       <div className="mx-auto flex max-w-md items-center justify-between gap-2">
         <Link
           to="/profile"

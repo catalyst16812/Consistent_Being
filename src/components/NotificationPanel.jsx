@@ -185,7 +185,10 @@ export default function NotificationPanel() {
             onClick={() => setOpen(false)}
             aria-hidden="true"
           />
-          <div className="cb-view-enter fixed inset-x-0 top-14 z-50 mx-auto w-[calc(100%-1.5rem)] max-w-md rounded-2xl border border-slate-700 bg-slate-900/95 p-4 shadow-2xl backdrop-blur">
+          <div
+            className="cb-view-enter fixed inset-x-0 z-50 mx-auto w-[calc(100%-1.5rem)] max-w-md rounded-2xl border border-slate-700 bg-slate-900/95 p-4 shadow-2xl backdrop-blur"
+            style={{ top: 'calc(env(safe-area-inset-top, 0px) + 3.5rem)' }}
+          >
             <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
               <h2 className="text-xs font-black uppercase tracking-wider text-slate-200">
                 Activity &amp; Notifications

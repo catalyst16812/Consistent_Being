@@ -16,7 +16,10 @@ export default function XpToast() {
   if (!lastXpEvent || !visible) return null;
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-3 z-[60] flex justify-center px-4">
+    <div
+      className="pointer-events-none fixed inset-x-0 z-[60] flex justify-center px-4"
+      style={{ top: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+    >
       <div className="w-full max-w-md rounded-2xl border border-emerald-500/40 bg-slate-900/95 p-4 shadow-2xl shadow-emerald-500/10 backdrop-blur">
         <p className="text-sm font-black text-emerald-300">
           +{lastXpEvent.total} XP earned
