@@ -30,17 +30,22 @@ export function clearState() {
   }
 }
 
-/** Download the full payload as a .json backup file. */
-export function exportBackup(state) {
-  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+/** Download any JSON-serializable payload as a .json file. */
+export function downloadJsonFile(data, filename) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `consistent-being-backup-${todayISO()}.json`;
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Download the full payload as a .json backup file. */
+export function exportBackup(state) {
+  downloadJsonFile(state, `consistent-being-backup-${todayISO()}.json`);
 }
 
 /** Parse + validate an uploaded backup. Throws with a readable message on failure. */

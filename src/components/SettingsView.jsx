@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useAppState } from '../context/AppStateContext.jsx';
 import { PRESET_SPLITS } from '../data/exercises.js';
+import { downloadJsonFile } from '../utils/storage.js';
+import { parseCustomSplitImport, SAMPLE_CUSTOM_SPLIT } from '../utils/splitUtils.js';
 import DataExportImport from './DataExportImport.jsx';
 import CustomSplitBuilderModal from './CustomSplitBuilderModal.jsx';
 import CustomExercisesModal from './CustomExercisesModal.jsx';
@@ -33,6 +35,39 @@ export default function SettingsView() {
   const [builderOpen, setBuilderOpen] = useState(false);
   const [customExercisesOpen, setCustomExercisesOpen] = useState(false);
   const [showIosGuide, setShowIosGuide] = useState(false);
+  const [splitImportMsg, setSplitImportMsg] = useState(null); // { tone: 'ok' | 'err', text }
+  const splitFileRef = useRef(null);
+
+  const handleDownloadSampleSplit = () => {
+    downloadJsonFile(SAMPLE_CUSTOM_SPLIT, 'consistent-being-sample-split.json');
+    setSplitImportMsg({
+      tone: 'ok',
+      text: 'Sample split JSON downloaded. Edit it and import below.',
+    });
+  };
+
+  const handleImportSplitFile = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const days = parseCustomSplitImport(String(reader.result));
+        saveCustomSplit(days);
+        setSplitImportMsg({
+          tone: 'ok',
+          text: `Imported ${days.length}-day custom split!`,
+        });
+      } catch (err) {
+        setSplitImportMsg({
+          tone: 'err',
+          text: `Split import failed: ${err.message}`,
+        });
+      }
+    };
+    reader.readAsText(file);
+  };
 
   return (
     <div className="space-y-4 px-4 pt-5 pb-8">
@@ -85,7 +120,7 @@ export default function SettingsView() {
 
       {/* Training Routine & Split Selection */}
       <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-bold text-slate-200">Training Routine &amp; Split</h2>
             <p className="mt-0.5 text-xs text-slate-400">
@@ -100,6 +135,41 @@ export default function SettingsView() {
             {customSplit ? '✏️ Edit Custom Split' : '✨ Build Custom Split'}
           </button>
         </div>
+
+        <div className="mt-2.5 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={handleDownloadSampleSplit}
+            className="rounded-xl border border-slate-700 bg-slate-800/70 px-2.5 py-2 text-[11px] font-bold text-slate-200 hover:bg-slate-800 active:scale-95"
+          >
+            ⬇ Sample Split JSON
+          </button>
+          <button
+            type="button"
+            onClick={() => splitFileRef.current?.click()}
+            className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-2 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/25 active:scale-95"
+          >
+            ⬆ Import Split JSON
+          </button>
+        </div>
+
+        <input
+          ref={splitFileRef}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={handleImportSplitFile}
+        />
+
+        {splitImportMsg && (
+          <p
+            className={`mt-2 text-[11px] font-semibold ${
+              splitImportMsg.tone === 'ok' ? 'text-emerald-300' : 'text-rose-300'
+            }`}
+          >
+            {splitImportMsg.text}
+          </p>
+        )}
 
         {/* Popular Presets Selector */}
         <div className="mt-3 space-y-2">

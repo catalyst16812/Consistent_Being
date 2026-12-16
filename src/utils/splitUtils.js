@@ -216,3 +216,92 @@ export function collectSplitExerciseNames(splitDays = []) {
 
   return names;
 }
+
+export const SAMPLE_CUSTOM_SPLIT = [
+  {
+    key: 'custom-day-1',
+    day: 1,
+    label: 'Day 1 - Upper Strength',
+    short: 'Upper A',
+    focus: 'Chest, Back & Shoulders',
+    exercises: [
+      { name: 'Flat Barbell Bench Press', sets: 4, targetReps: '5-8' },
+      { name: 'Barbell Bent-Over Row', sets: 4, targetReps: '6-10' },
+      { name: 'Overhead Barbell Press', sets: 3, targetReps: '6-10' },
+      { name: 'Lat Pulldown', sets: 3, targetReps: '8-12' },
+    ],
+  },
+  {
+    key: 'custom-day-2',
+    day: 2,
+    label: 'Day 2 - Lower Strength',
+    short: 'Lower A',
+    focus: 'Quads, Hamstrings & Calves',
+    exercises: [
+      { name: 'Barbell Back Squat', sets: 4, targetReps: '5-8' },
+      { name: 'Romanian Deadlift (RDL)', sets: 3, targetReps: '8-10' },
+      { name: 'Leg Press', sets: 3, targetReps: '10-12' },
+      { name: 'Standing Calf Raise', sets: 3, targetReps: '12-15' },
+    ],
+  },
+  {
+    key: 'custom-day-3',
+    day: 3,
+    label: 'Day 3 - Upper Hypertrophy',
+    short: 'Upper B',
+    focus: 'Incline Press, Arms & Delts',
+    exercises: [
+      { name: 'Incline Dumbbell Press', sets: 3, targetReps: '8-12' },
+      { name: 'Seated Cable Row', sets: 3, targetReps: '10-12' },
+      { name: 'Lateral Raise (Dumbbell)', sets: 4, targetReps: '12-15' },
+      { name: 'Cable Triceps Pushdown', sets: 3, targetReps: '10-15' },
+    ],
+  },
+  {
+    key: 'custom-day-4',
+    day: 4,
+    label: 'Day 4 - Lower Hypertrophy',
+    short: 'Lower B',
+    focus: 'Posterior Chain & Unilateral',
+    exercises: [
+      { name: 'Conventional Deadlift', sets: 3, targetReps: '4-6' },
+      { name: 'Bulgarian Split Squat', sets: 3, targetReps: '8-12' },
+      { name: 'Seated Leg Curl', sets: 3, targetReps: '10-15' },
+      { name: 'Hanging Leg Raise', sets: 3, targetReps: '10-15' },
+    ],
+  },
+];
+
+/**
+ * Parse and validate an imported custom split JSON string.
+ * Supports a top-level array of days, `{ days: [...] }`, `{ customSplit: [...] }`,
+ * or `{ userProfile: { customSplit: [...] } }`.
+ */
+export function parseCustomSplitImport(text) {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error('File is not valid JSON.');
+  }
+
+  const rawDays = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray(parsed?.days)
+      ? parsed.days
+      : Array.isArray(parsed?.customSplit)
+        ? parsed.customSplit
+        : Array.isArray(parsed?.userProfile?.customSplit)
+          ? parsed.userProfile.customSplit
+          : null;
+
+  if (!rawDays) {
+    throw new Error('Expected a JSON array of split days (or { days: [...] }).');
+  }
+
+  const normalized = normalizeImportedSplitDays(rawDays);
+  if (normalized.length === 0) {
+    throw new Error('No valid split days with exercises were found.');
+  }
+  return normalized;
+}

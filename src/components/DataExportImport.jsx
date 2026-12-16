@@ -1,11 +1,13 @@
 import React, { useRef, useState } from 'react';
 import { useAppState } from '../context/AppStateContext.jsx';
-import { exportBackup, parseImport } from '../utils/storage.js';
+import { downloadJsonFile, exportBackup, parseImport } from '../utils/storage.js';
+import { buildDemoState } from '../utils/demo.js';
+import { todayISO } from '../utils/dates.js';
 import { previewImportMerge } from '../utils/syncMerge.js';
 
-/** JSON backup utilities: export / import / sample data / reset. */
+/** JSON backup utilities: export / import / download sample data / reset. */
 export default function DataExportImport() {
-  const { state, importBackupData, replaceState, resetAll, loadDemo } = useAppState();
+  const { state, importBackupData, replaceState, resetAll } = useAppState();
   const fileRef = useRef(null);
   const [message, setMessage] = useState(null); // { tone: 'ok' | 'err', text }
   const [pendingImport, setPendingImport] = useState(null); // { fileName, parsed, preview }
@@ -56,16 +58,13 @@ export default function DataExportImport() {
     });
   };
 
-  const onLoadDemo = () => {
-    if (
-      window.confirm(
-        'Load 3 weeks of sample data? This replaces the data on this device.'
-      )
-    ) {
-      setPendingImport(null);
-      loadDemo();
-      setMessage({ tone: 'ok', text: 'Sample data loaded.' });
-    }
+  const onDownloadSample = () => {
+    const sampleState = buildDemoState();
+    downloadJsonFile(sampleState, `consistent-being-sample-data-${todayISO()}.json`);
+    setMessage({
+      tone: 'ok',
+      text: 'Sample data JSON downloaded. Edit and import it whenever ready.',
+    });
   };
 
   const onReset = () => {
@@ -101,10 +100,10 @@ export default function DataExportImport() {
         </button>
         <button
           type="button"
-          onClick={onLoadDemo}
+          onClick={onDownloadSample}
           className="rounded-xl bg-slate-800 py-2.5 text-sm font-bold text-slate-100 active:bg-slate-700"
         >
-          ✨ Sample data
+          ⬇ Download sample data
         </button>
         <button
           type="button"
