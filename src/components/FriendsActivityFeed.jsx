@@ -174,7 +174,7 @@ export default function FriendsActivityFeed({ fullView = false }) {
       ownWorkouts.length > 0
         ? buildFriendActivityMilestones({
             friends: [ownFriendObj],
-            workoutsByUid: { [uid]: ownWorkouts },
+            friendWorkoutsByUid: { [uid]: ownWorkouts },
             viewerUid: uid,
             limitCount: fetchLimit,
           })
