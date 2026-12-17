@@ -1445,7 +1445,7 @@ export function AppStateProvider({ children }) {
 
   /** Import / clone a friend's training split as the active custom split. */
   const importFriendSplit = useCallback(
-    (splitDays, sourceMeta = {}) => {
+    (splitDays) => {
       const normalizedDays = normalizeImportedSplitDays(splitDays);
       if (normalizedDays.length === 0) {
         return { ok: false, reason: 'No valid exercises found in this split.' };
@@ -1453,16 +1453,6 @@ export function AppStateProvider({ children }) {
 
       const now = Date.now();
       const splitExerciseNames = collectSplitExerciseNames(normalizedDays);
-      const importedSplitFrom = {
-        uid: sourceMeta?.uid || null,
-        displayName: sourceMeta?.displayName || 'Friend',
-        handle: sourceMeta?.handle
-          ? String(sourceMeta.handle).replace(/^@/, '').toLowerCase()
-          : null,
-        splitName:
-          sourceMeta?.splitName || `${normalizedDays.length}-Day Routine`,
-        importedAt: now,
-      };
 
       const curr = stateRef.current;
       const nextState = {
@@ -1471,7 +1461,7 @@ export function AppStateProvider({ children }) {
           ...curr.userProfile,
           activeSplitKey: 'custom',
           customSplit: normalizedDays,
-          importedSplitFrom,
+          importedSplitFrom: null,
           updatedAt: now,
         },
         customExercises: hydrateCustomExercises(

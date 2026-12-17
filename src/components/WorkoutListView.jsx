@@ -15,15 +15,6 @@ export default function WorkoutListView() {
   const [showAllHistory, setShowAllHistory] = useState(false);
 
   const isAttendedToday = (state.attendanceHistory || []).some((a) => a.date === today);
-  const importedFrom =
-    state.userProfile?.activeSplitKey === 'custom'
-      ? state.userProfile?.importedSplitFrom
-      : null;
-  const importedSourceLabel = importedFrom
-    ? importedFrom.handle
-      ? `@${String(importedFrom.handle).replace(/^@/, '')}`
-      : importedFrom.displayName || 'a friend'
-    : null;
 
   const sortedHistory = [...state.workoutHistory].sort((a, b) =>
     b.date.localeCompare(a.date) || b.sessionId.localeCompare(a.sessionId)
@@ -49,11 +40,6 @@ export default function WorkoutListView() {
         <p className="mt-0.5 text-xs text-slate-400">
           {formatLong(today)} — select a workout day
         </p>
-        {importedSourceLabel && (
-          <span className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-sky-300">
-            Imported from {importedSourceLabel}
-          </span>
-        )}
       </header>
 
       {/* In-Progress Session Notification Banner */}
