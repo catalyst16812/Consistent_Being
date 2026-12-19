@@ -70,6 +70,7 @@ export const DEFAULT_STATE = {
     streakWeeks: 0,
     unit: 'kg',
     theme: 'dark',
+    christmasOptOut: false,
     currentWeight: 73,
     goalWeight: 75,
     goal: '',
@@ -416,20 +417,34 @@ export function AppStateProvider({ children }) {
   }, [state]);
 
   useEffect(() => {
-    const theme = state.userProfile?.theme === 'light' ? 'light' : 'dark';
+    const now = new Date();
+    const m = now.getMonth();
+    const d = now.getDate();
+    const isXmas = m === 11 || (m === 0 && d <= 15);
+    const optOut = Boolean(state.userProfile?.christmasOptOut);
+    const theme =
+      isXmas && !optOut
+        ? 'christmas'
+        : state.userProfile?.theme === 'light'
+          ? 'light'
+          : 'dark';
     if (typeof document !== 'undefined') {
       document.documentElement.dataset.theme = theme;
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) {
-        meta.setAttribute('content', theme === 'light' ? '#F6F4F0' : '#1E1F22');
+        meta.setAttribute(
+          'content',
+          theme === 'christmas' ? '#0D1B14' : theme === 'light' ? '#F6F4F0' : '#1E1F22'
+        );
       }
     }
     try {
       window.localStorage.setItem('cb_theme', theme);
+      window.localStorage.setItem('cb_xmas_optout', optOut ? '1' : '0');
     } catch {
       /* no-op */
     }
-  }, [state.userProfile?.theme]);
+  }, [state.userProfile?.theme, state.userProfile?.christmasOptOut]);
 
   const markDirty = useCallback((dirty) => {
     try {

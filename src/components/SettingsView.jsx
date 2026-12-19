@@ -27,7 +27,15 @@ export default function SettingsView() {
   } = usePwaInstall();
 
   const unit = state.userProfile?.unit || 'kg';
-  const theme = state.userProfile?.theme === 'light' ? 'light' : 'dark';
+  const nowDate = new Date();
+  const isChristmasSeason =
+    nowDate.getMonth() === 11 || (nowDate.getMonth() === 0 && nowDate.getDate() <= 15);
+  const theme =
+    isChristmasSeason && !state.userProfile?.christmasOptOut
+      ? 'christmas'
+      : state.userProfile?.theme === 'light'
+        ? 'light'
+        : 'dark';
   const goal = state.userProfile?.goal || '';
   const activeSplitKey = state.userProfile?.activeSplitKey || 'preset-pplul';
   const customSplit = state.userProfile?.customSplit;
@@ -85,17 +93,34 @@ export default function SettingsView() {
           <div>
             <h2 className="text-sm font-bold text-slate-200">Appearance</h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              {theme === 'dark' ? 'Discord Dark (Default)' : 'Warm Paper & Terracotta'}
+              {theme === 'christmas'
+                ? 'Christmas Theme (Active until Jan 15)'
+                : theme === 'dark'
+                  ? 'Discord Dark (Default)'
+                  : 'Warm Paper & Terracotta'}
             </p>
           </div>
           <span className="rounded-full border border-slate-700 bg-slate-800 px-2.5 py-0.5 text-[10px] font-bold text-slate-300">
-            {theme === 'dark' ? '🌙 Dark' : '☀️ Light'}
+            {theme === 'christmas' ? '🎄 Festive' : theme === 'dark' ? '🌙 Dark' : '☀️ Light'}
           </span>
         </div>
-        <div className="mt-3 grid grid-cols-2 gap-2">
+        <div className={`mt-3 grid gap-2 ${isChristmasSeason ? 'grid-cols-3' : 'grid-cols-2'}`}>
+          {isChristmasSeason && (
+            <button
+              type="button"
+              onClick={() => updateProfile({ theme: 'christmas', christmasOptOut: false })}
+              className={`rounded-xl py-2 text-xs font-black transition ${
+                theme === 'christmas'
+                  ? 'border border-emerald-500/50 bg-emerald-500/20 text-emerald-300'
+                  : 'border border-slate-700 bg-slate-800/60 text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              🎄 Christmas
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => updateProfile({ theme: 'light' })}
+            onClick={() => updateProfile({ theme: 'light', christmasOptOut: true })}
             className={`rounded-xl py-2 text-xs font-black transition ${
               theme === 'light'
                 ? 'border border-emerald-500/50 bg-emerald-500/20 text-emerald-300'
@@ -106,7 +131,7 @@ export default function SettingsView() {
           </button>
           <button
             type="button"
-            onClick={() => updateProfile({ theme: 'dark' })}
+            onClick={() => updateProfile({ theme: 'dark', christmasOptOut: true })}
             className={`rounded-xl py-2 text-xs font-black transition ${
               theme === 'dark'
                 ? 'border border-emerald-500/50 bg-emerald-500/20 text-emerald-300'

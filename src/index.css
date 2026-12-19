@@ -105,6 +105,66 @@
   --color-rose-200: #FDA4AF;
 }
 
+:root[data-theme="christmas"] {
+  color-scheme: dark;
+  --cb-canvas: #0D1B14;
+  --cb-chart-grid: #1F3B2C;
+  --cb-chart-tick: #9EC0AD;
+  --cb-chart-axis: #2C523E;
+  --cb-tooltip-bg: #0D1B14;
+  --cb-tooltip-border: #2C523E;
+  --cb-tooltip-text: #F8FAFC;
+  --cb-line-1: #EF4444;
+  --cb-line-2: #FBBF24;
+  --cb-line-3: #22C55E;
+
+  /* Festive Pine, Crimson & Warm Gold Christmas Theme */
+  --color-slate-950: #0D1B14;
+  --color-slate-900: #13261C;
+  --color-slate-800: #1F3B2C;
+  --color-slate-700: #2C523E;
+  --color-slate-600: #3E6B53;
+  --color-slate-500: #7DA38E;
+  --color-slate-400: #9EC0AD;
+  --color-slate-300: #CBE0D4;
+  --color-slate-200: #E6F2EB;
+  --color-slate-100: #F8FAFC;
+  --color-slate-50: #FFFFFF;
+
+  /* Crimson & Warm Gold primary accents */
+  --color-emerald-500: #DC2626;
+  --color-emerald-400: #EF4444;
+  --color-emerald-300: #FBBF24;
+  --color-emerald-200: #FDE68A;
+
+  /* Evergreen / Pine secondary accents */
+  --color-lime-400: #22C55E;
+  --color-lime-500: #16A34A;
+
+  --color-amber-300: #FBBF24;
+  --color-amber-400: #F59E0B;
+  --color-amber-500: #D97706;
+  --color-amber-200: #FDE68A;
+  --color-sky-300: #7DD3FC;
+  --color-sky-400: #38BDF8;
+  --color-sky-500: #0284C7;
+  --color-indigo-300: #FBBF24;
+  --color-indigo-400: #F59E0B;
+  --color-indigo-500: #B45309;
+  --color-violet-300: #F9A8D4;
+  --color-violet-400: #F472B6;
+  --color-rose-300: #FCA5A5;
+  --color-rose-400: #F87171;
+  --color-rose-200: #FECACA;
+}
+
+:root[data-theme="christmas"] body {
+  background-image:
+    radial-gradient(circle at 50% 0%, rgba(220, 38, 38, 0.14), transparent 55%),
+    radial-gradient(circle at 85% 15%, rgba(251, 191, 36, 0.08), transparent 40%);
+  background-attachment: fixed;
+}
+
 /* Keep modal backdrops dimmed in Warm Paper light mode */
 :root:not([data-theme="dark"]) .fixed.inset-0.backdrop-blur-sm {
   background-color: rgba(24, 24, 22, 0.45);

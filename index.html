@@ -3,17 +3,24 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#1E1F22" />
+    <meta name="theme-color" content="#0D1B14" />
     <script>
       (function () {
         try {
+          var now = new Date();
+          var m = now.getMonth();
+          var d = now.getDate();
+          var isXmas = m === 11 || (m === 0 && d <= 15);
+          var optOut = localStorage.getItem('cb_xmas_optout') === '1';
           var t = localStorage.getItem('cb_theme');
-          if (t === 'light') {
-            document.documentElement.dataset.theme = 'light';
-            var m = document.querySelector('meta[name="theme-color"]');
-            if (m) m.setAttribute('content', '#F6F4F0');
-          } else {
-            document.documentElement.dataset.theme = 'dark';
+          var theme = isXmas && !optOut ? 'christmas' : (t === 'light' ? 'light' : 'dark');
+          document.documentElement.dataset.theme = theme;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) {
+            meta.setAttribute(
+              'content',
+              theme === 'christmas' ? '#0D1B14' : theme === 'light' ? '#F6F4F0' : '#1E1F22'
+            );
           }
         } catch (e) {}
       })();
