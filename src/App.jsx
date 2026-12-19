@@ -20,6 +20,7 @@ import MigrationModal from './components/MigrationModal.jsx';
 import OnboardingModal from './components/OnboardingModal.jsx';
 import SignInBanner from './components/SignInBanner.jsx';
 import XpToast from './components/XpToast.jsx';
+import WinterOverlay from './components/WinterOverlay.jsx';
 
 export default function App() {
   const { pathname } = useLocation();
@@ -87,6 +88,7 @@ export default function App() {
       <OnboardingModal />
       <Navigation />
       <XpToast />
+      <WinterOverlay />
     </div>
   );
 }

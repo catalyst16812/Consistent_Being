@@ -165,6 +165,48 @@
   background-attachment: fixed;
 }
 
+@keyframes cb-snow-fall {
+  0% {
+    transform: translate3d(0, -10px, 0);
+  }
+  50% {
+    transform: translate3d(14px, 50vh, 0);
+  }
+  100% {
+    transform: translate3d(-10px, 105vh, 0);
+  }
+}
+
+@keyframes cb-twinkle {
+  0%,
+  100% {
+    opacity: 0.95;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+}
+
+.cb-snowflake {
+  animation-name: cb-snow-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.cb-twinkle {
+  animation: cb-twinkle 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cb-snowflake,
+  .cb-twinkle {
+    animation: none;
+  }
+}
+
 /* Keep modal backdrops dimmed in Warm Paper light mode */
 :root:not([data-theme="dark"]) .fixed.inset-0.backdrop-blur-sm {
   background-color: rgba(24, 24, 22, 0.45);
